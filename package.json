@@ -1,0 +1,31 @@
+{
+  "name": "samaale-academy",
+  "version": "1.0.0",
+  "license": "ISC",
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon back-end/server.js",
+    "start": "node back-end/server.js",
+    "build": "npm install --include=dev && npm install --prefix front-end --include=dev && npm run build --prefix front-end",
+    "check-env": "node back-end/scripts/check-env.js",
+    "create-super-admin": "node back-end/scripts/create-super-admin.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.131.0",
+    "bcrypt": "^6.0.0",
+    "dotenv": "^18.0.5",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "mediasoup": "^3.29.0",
+    "mongoose": "^9.10.4",
+    "multer": "^2.4.0",
+    "nodemailer": "^10.0.14",
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

@@ -1,0 +1,130 @@
+import "dotenv/config";
+import express from "express";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import mongoose from "mongoose";
+import authRouter from "./routers/auth.router.js";
+import adminRouter from "./routers/admin.router.js";
+import publicRouter from "./routers/public.router.js";
+import progressRouter from "./routers/progress.router.js";
+import contactRouter from "./routers/contact.router.js";
+import subscriptionRouter from "./routers/subscription.router.js";
+import assistantRouter from "./routers/assistant.router.js";
+import onlineRouter from "./routers/online.router.js";
+import courseVideosRouter from "./routers/courseVideos.router.js";
+import offlineRouter from "./routers/offline.router.js";
+import { AVATAR_DIR, COURSE_IMAGE_DIR, PUBLIC_VIDEO_ROOT } from "./config/upload.js";
+import { connectDB } from "./config/db.js";
+import { reportEnvironment } from "./config/env.js";
+import { securityHeaders, stripOperators } from "./middleware/security.js";
+import { loadOnlineSettings } from "./utils/onlineSettings.js";
+import { loadSelfPacedCourses } from "./utils/selfPacedCourses.js";
+import { startOnlineJobs } from "./utils/onlineJobs.js";
+import { languageMiddleware } from "./utils/i18n.js";
+import { attachLiveServer, closeLiveRooms } from "./live/liveServer.js";
+
+const PRODUCTION = process.env.NODE_ENV === "production";
+
+// Fail fast with a clear message instead of crashing later inside a request
+if (!reportEnvironment()) {
+    console.error("Fix the settings above in .env (see .env.example), then start the server again.");
+    process.exit(1);
+}
+
+const app = express();
+app.disable("x-powered-by");
+// Which proxy in front of the server may tell us the visitor's address (login logs, request limits).
+// Development: the Vite dev server on this computer. Behind a host's proxy (Render, Railway, nginx…) set TRUST_PROXY=1.
+const trust = process.env.TRUST_PROXY || "loopback";
+app.set("trust proxy", /^\d+$/.test(trust) ? Number(trust) : trust === "true" ? true : trust);
+app.use(securityHeaders);
+app.use(express.json({ limit: "1mb" }));
+app.use(stripOperators);
+// The reader's language (X-Language header) for this request: emails to people without an account follow it
+app.use(languageMiddleware);
+
+// For the host's uptime checks: is the server up and the database connected?
+app.get("/api/health", (req, res) => {
+    const database = mongoose.connection.readyState === 1;
+    res.status(database ? 200 : 503).json({ success: database, status: database ? "ok" : "database unavailable", uptime: Math.round(process.uptime()) });
+});
+
+app.use("/api/auth", authRouter);
+app.use("/api/admin", adminRouter);
+app.use("/api/public", publicRouter);
+app.use("/api/progress", progressRouter);
+app.use("/api/contact", contactRouter);
+app.use("/api/assistant", assistantRouter);
+app.use("/api/online", onlineRouter);
+app.use("/api/course-videos", courseVideosRouter);
+app.use("/api/offline", offlineRouter);
+app.use("/api", subscriptionRouter);
+// An address under /api that does not exist answers in JSON (never with the web page)
+app.use("/api", (req, res) => res.status(404).json({ success: false, message: "Not found" }));
+
+// Online course pictures (cover and hero) are public, like the course pages
+app.use("/uploads/course-images", express.static(COURSE_IMAGE_DIR, { maxAge: "7d" }));
+// Profile photos are public; other documents go through /api/admin/documents
+app.use("/uploads/avatars", express.static(AVATAR_DIR));
+
+// ---------- the built website (npm run build) ----------
+if (PRODUCTION) {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const DIST = path.join(here, "..", "front-end", "dist");
+    const INDEX = path.join(DIST, "index.html");
+    if (!fs.existsSync(INDEX)) {
+        console.error(`The website has not been built: ${INDEX} is missing. Run "npm run build" first.`);
+        process.exit(1);
+    }
+    // Link previews (WhatsApp, Facebook, X) need full addresses: fill in the site's address once
+    const site = (process.env.APP_URL || "").replace(/\/$/, "");
+    const indexHtml = fs.readFileSync(INDEX, "utf8")
+        .replaceAll('content="/brand/', `content="${site}/brand/`)
+        .replace('<meta property="og:type"', `<meta property="og:url" content="${site}/" />\n    <meta property="og:type"`);
+    const sendIndex = (req, res) => res.set("Cache-Control", "no-cache").type("html").send(indexHtml);
+
+    // Lesson videos are not copied into dist (front-end/vite.config.js): serve them from front-end/public
+    app.use("/videos", express.static(PUBLIC_VIDEO_ROOT, { maxAge: "7d" }));
+    app.use("/reactjs", express.static(path.join(here, "..", "front-end", "public", "reactjs"), { maxAge: "7d" }));
+    // Built files have a fingerprint in their name, so browsers may keep them for a year
+    app.use("/assets", express.static(path.join(DIST, "assets"), { maxAge: "365d", immutable: true }));
+    app.use(express.static(DIST, { index: false, maxAge: "1d" }));
+    // Missing files stay 404; every other address is a page of the app
+    app.get(/^\/(uploads|videos|reactjs|assets)\//, (req, res) => res.status(404).send("Not found"));
+    app.get(/.*/, sendIndex);
+}
+
+// Errors no route handled: a JSON answer, never a stack trace
+app.use((error, req, res, next) => { // eslint-disable-line no-unused-vars
+    if (error.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "The request could not be read" });
+    if (error.type === "entity.too.large") return res.status(413).json({ success: false, message: "The request is too large" });
+    console.error("Unhandled error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+});
+
+// Must match the proxy target in front-end/vite.config.js
+const port = process.env.PORT || 4000;
+
+await connectDB();
+await loadOnlineSettings();
+// courses published in Offline → Courses join the course lists before the first request
+await loadSelfPacedCourses();
+// Plan reminders, the monthly report notice, course-fee reminders and upload clean-up (every hour)
+startOnlineJobs();
+const server = app.listen(port, () => {
+    console.log(`the server is running on http://localhost:${port}${PRODUCTION ? " (production)" : ""}`);
+});
+// Our own live classes (WebSocket at /ws/live, video through the built-in media server)
+attachLiveServer(server);
+
+// Hosts stop the server with SIGTERM when deploying a new version: finish open requests, then close the database
+const shutdown = (signal) => {
+    console.log(`${signal} received, shutting down…`);
+    closeLiveRooms();
+    server.close(() => mongoose.disconnect().finally(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 10000).unref();
+};
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));

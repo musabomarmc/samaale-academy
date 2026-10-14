@@ -1,0 +1,44 @@
+# Secrets — never commit the real settings
+.env
+.env.*
+!.env.example
+
+# Installed packages and build output
+node_modules/
+front-end/dist/
+front-end/node_modules/
+back-end/node_modules/
+front-end/build/
+front-end/coverage/
+coverage/
+
+# Runtime data and local configuration
+back-end/.cache/
+back-end/tmp/
+*.local
+
+# Package manager and application logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Files uploaded through the website (the server creates these folders itself)
+back-end/uploads/*
+front-end/public/videos/*
+# Lesson videos are too large for git (GitHub refuses files over 100 MB): copy them to the server separately
+front-end/public/reactjs/**/*.mp4
+
+# Logs and system files
+*.log
+.DS_Store
+Thumbs.db

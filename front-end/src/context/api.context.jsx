@@ -1,0 +1,240 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import { reportSessionEnd, onSessionEnd, NOTICE_KEY } from "../utils/sessionEvents.js";
+import { languageHeaders, localizeResponse, tr } from "../i18n/online.js";
+
+const apiContext = createContext();
+
+// Sends JSON (or FormData) and always resolves to the server's { success, message, ... } body (message in the reader's language)
+const request = async (url, { body, method = "POST" } = {}) => {
+    try {
+        const isForm = body instanceof FormData;
+        const res = await fetch(url, {
+            method,
+            credentials: "include",
+            headers: { ...languageHeaders(), ...(isForm || body === undefined ? {} : { "Content-Type": "application/json" }) },
+            body: isForm || body === undefined ? body : JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({ success: false, message: tr("Unexpected server response") }));
+        return reportSessionEnd(localizeResponse({ ...data, success: res.ok && data.success !== false, status: res.status }));
+    } catch {
+        return { success: false, message: tr("Could not reach the server. Check your connection and try again.") };
+    }
+};
+
+let authConfigCache = null;
+
+export const ApiProvider = ({ children }) => {
+
+    const [user, setUser] = useState(() => {
+        const savedUser = localStorage.getItem("user") || sessionStorage.getItem("user");
+        return savedUser ? JSON.parse(savedUser) : null;
+    });
+
+    const [loading, setLoading] = useState(false);
+    // The page where the user deliberately signed out: that protected page sends them home, not to sign-in
+    const [signedOutAt, setSignedOutAt] = useState(null);
+
+    // "Remember me" keeps the user across browser restarts, otherwise only for this session
+    const saveUser = (signedInUser, remember) => {
+        setUser(signedInUser);
+        setSignedOutAt(null);
+        if (remember) {
+            localStorage.setItem("user", JSON.stringify(signedInUser));
+            sessionStorage.removeItem("user");
+        } else {
+            sessionStorage.setItem("user", JSON.stringify(signedInUser));
+            localStorage.removeItem("user");
+        }
+    };
+
+    // Faculties, email domains, dropdown options... for the sign-up forms
+    const GetAuthConfig = async () => {
+        if (authConfigCache) return authConfigCache;
+        const res = await request("/api/auth/config", { method: "GET" });
+        if (res.success) authConfigCache = res;
+        return res;
+    };
+
+    // to sign up use /api/auth/sign_up (FormData with a JSON "data" field + files)
+    const Registration = (formData) => request("/api/auth/sign_up", { body: formData });
+
+    const SendSignupOtp = ({ email, role, username }) => request("/api/auth/signup-otp", { body: { email, role, username } });
+    const VerifySignupOtp = (email, code) => request("/api/auth/signup-otp/verify", { body: { email, code } });
+    const VerifyInvite = (code) => request("/api/auth/admin-invite/verify", { body: { code } });
+
+    // to sign in use /api/auth/sign_in: { identifier, password | otp, role, remember }
+    // Admins get { twoFactorRequired, twoFactorToken } and finish with VerifyTwoFactor
+    const Login = async ({ remember, ...credentials }) => {
+        const res = await request("/api/auth/sign_in", { body: { ...credentials, remember } });
+        if (res.success && res.data) saveUser(res.data, remember);
+        return res;
+    };
+
+    const SendLoginOtp = (identifier, role) => request("/api/auth/login-otp", { body: { identifier, role } });
+
+    const VerifyTwoFactor = async (twoFactorToken, code, remember) => {
+        const res = await request("/api/auth/two-factor/verify", { body: { twoFactorToken, code } });
+        if (res.success && res.data) saveUser(res.data, remember);
+        return res;
+    };
+
+    const ResendTwoFactor = (twoFactorToken) => request("/api/auth/two-factor/resend", { body: { twoFactorToken } });
+
+    // Devices signed in to this account
+    const ListSessions = () => request("/api/auth/sessions", { method: "GET" });
+    const RemoveSession = (id) => request(`/api/auth/sessions/${id}`, { method: "DELETE" });
+    const RemoveOtherSessions = () => request("/api/auth/sessions", { method: "DELETE" });
+
+    // Admin approvals: /api/admin/...
+    const AdminRequest = (path, options) => request(`/api/admin${path}`, options);
+    // The Online program (courses, applications, dashboard): OnlineRequest("/courses", { method: "GET" })
+    const OnlineRequest = (path, options) => request(`/api/online${path}`, options);
+    // Self-paced course videos (uploaded by teachers, approved by admins): CourseVideosRequest("/manage?course=reactjs", { method: "GET" })
+    const CourseVideosRequest = (path, options) => request(`/api/course-videos${path}`, options);
+    // Self-paced courses created in Offline → Courses, and the Offline report: OfflineRequest("/manage/report", { method: "GET" })
+    const OfflineRequest = (path, options) => request(`/api/offline${path}`, options);
+
+    // Replace the saved copy of the user (keeps "remember me" storage choice)
+    const replaceUser = (fresh) => {
+        setUser(fresh);
+        if (localStorage.getItem("user")) localStorage.setItem("user", JSON.stringify(fresh));
+        else sessionStorage.setItem("user", JSON.stringify(fresh));
+    };
+
+    const clearUser = (deliberate = false) => {
+        setUser(null);
+        setSignedOutAt(deliberate ? window.location.pathname : null);
+        localStorage.removeItem("user");
+        sessionStorage.removeItem("user");
+    };
+
+    // On page load, refresh the saved user from the server (status, avatar, approvals may have changed)
+    useEffect(() => {
+        if (!user) return;
+        request("/api/auth/me", { method: "GET" }).then((res) => {
+            if (res.success) replaceUser(res.data);
+            else if (res.status === 401) clearUser();
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // This device was signed out by the server (device limit, password change, removed in settings…)
+    useEffect(() => onSessionEnd((res) => {
+        if (res.code === "SESSION_REVOKED" && res.reason !== "signed_out") {
+            try { sessionStorage.setItem(NOTICE_KEY, res.message); } catch { /* storage unavailable */ }
+        }
+        clearUser();
+    }), []);
+
+    // Check now and then (and when the tab comes back) that this device is still signed in,
+    // so a device signed out elsewhere finds out within a minute
+    const userId = user?._id;
+    useEffect(() => {
+        if (!userId) return;
+        const check = () => document.visibilityState === "visible" && request("/api/auth/me", { method: "GET" });
+        const timer = setInterval(check, 60000);
+        document.addEventListener("visibilitychange", check);
+        window.addEventListener("focus", check);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", check);
+            window.removeEventListener("focus", check);
+        };
+    }, [userId]);
+
+    const withLoading = async (promise) => {
+        setLoading(true);
+        try {
+            return await promise;
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Own profile: PATCH /api/auth/update_account/:id
+    const UpdateProfile = async (id, userData) => {
+        const res = await withLoading(request(`/api/auth/update_account/${id}`, { method: "PATCH", body: userData }));
+        if (res.success) replaceUser(res.data);
+        return res;
+    };
+
+    const ChangePassword = (currentPassword, newPassword) =>
+        withLoading(request("/api/auth/password", { method: "PATCH", body: { currentPassword, newPassword } }));
+
+    const UploadAvatar = async (file) => {
+        const formData = new FormData();
+        formData.append("data", "{}");
+        formData.append("profilePhoto", file);
+        const res = await withLoading(request("/api/auth/avatar", { body: formData }));
+        if (res.success) replaceUser(res.data);
+        return res;
+    };
+
+    // Requires the account password to confirm
+    const DeleteAccount = async (id, password) => {
+        const res = await withLoading(request(`/api/auth/delete_account/${id}`, { method: "DELETE", body: { password } }));
+        if (res.success) clearUser(true);
+        return res;
+    };
+
+    // deliberate = false (signed out for inactivity): the page sends them to sign in, with the notice
+    const Logout = (deliberate = true) => {
+        // Clears the httpOnly session cookie on the server
+        request("/api/auth/sign_out");
+        clearUser(deliberate);
+    };
+
+    // Password reset: /api/auth/forgot-password → /verify-code → /reset-password
+    const ForgotPassword = (email) => withLoading(request("/api/auth/forgot-password", { body: { email } }));
+    const VerifyCode = (email, code) => withLoading(request("/api/auth/verify-code", { body: { email, code } }));
+    const ResetPassword = (email, code, newPassword) =>
+        withLoading(request("/api/auth/reset-password", { body: { email, code, password: newPassword } }));
+
+    const value = {
+        Registration,
+        GetAuthConfig,
+        SendSignupOtp,
+        VerifySignupOtp,
+        VerifyInvite,
+        SendLoginOtp,
+        VerifyTwoFactor,
+        ResendTwoFactor,
+        ListSessions,
+        RemoveSession,
+        RemoveOtherSessions,
+        AdminRequest,
+        OnlineRequest,
+        CourseVideosRequest,
+        OfflineRequest,
+        Login,
+        UpdateProfile,
+        ChangePassword,
+        UploadAvatar,
+        DeleteAccount,
+        ForgotPassword,
+        VerifyCode,
+        ResetPassword,
+        Logout,
+
+        user,
+        loading,
+        signedOutAt,
+        forgetSignOut: () => setSignedOutAt(null),
+    }
+
+    return (
+        <apiContext.Provider value={value}>
+            {children}
+        </apiContext.Provider>
+    );
+};
+
+// Renamed from useContext to useApi to avoid conflict with React's useContext
+// eslint-disable-next-line react-refresh/only-export-components
+export const useApi = () => {
+    const context = useContext(apiContext);
+    if (!context) {
+        throw new Error('useApi must be used within an ApiProvider');
+    }
+    return context;
+};

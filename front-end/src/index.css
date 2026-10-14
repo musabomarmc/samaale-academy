@@ -1,0 +1,212 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+::selection {
+  background-color: #1a56db; /* Your blue color */
+  color: #ffffff;
+}
+
+::-moz-selection {
+  background-color: #1a56db; /* For Firefox */
+  color: #ffffff;
+}
+/* Smoother text and a clear, on-brand focus ring for keyboard users */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+:where(a, button, summary, [role="button"], input, select, textarea):focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+#page-scroll { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  #page-scroll { scroll-behavior: auto; }
+}
+
+/* Used by the course pages */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-script: "Kaushan Script", "Great Vibes", cursive;
+
+  --animate-fade-in: fade-in 0.4s ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* Slideshow (ImageSlideshow.jsx): the timer bar fills, and the active photo slowly zooms.
+   Plain CSS on purpose: keyframes inside @theme are dropped unless an animate-* utility uses them. */
+@keyframes slide-timer {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes slide-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
+/* Circuit animation (CircuitAnimation.jsx): light pulses travel along the traces */
+@keyframes circuit-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -240; }
+}
+@keyframes circuit-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes chip-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-safe-anim, .motion-safe-anim * { animation: none !important; }
+}
+
+/* Page animations (components/animations) */
+@keyframes orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes orbit-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes grow-draw {
+  0% { stroke-dashoffset: 300; }
+  45%, 85% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes leaf-pop {
+  0%, 30% { transform: scale(0); }
+  50%, 85% { transform: scale(1); }
+  100% { transform: scale(1); opacity: 0; }
+}
+@keyframes bar-rise {
+  0%, 10% { transform: scaleY(0.08); }
+  50%, 85% { transform: scaleY(1); }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+
+/* Scroll reveal (components/motion/Reveal.jsx): content eases in, sharpening from a soft blur */
+.reveal {
+  opacity: 0;
+  filter: blur(6px);
+  transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1), transform 0.9s cubic-bezier(0.16, 1, 0.3, 1), filter 0.9s ease;
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal[data-from="up"] { transform: translateY(32px); }
+.reveal[data-from="left"] { transform: translateX(-40px); }
+.reveal[data-from="right"] { transform: translateX(40px); }
+.reveal[data-from="scale"] { transform: scale(0.92); }
+.reveal[data-shown] { opacity: 1; filter: none; transform: none; }
+
+/* About page: rotating gradient borders, drifting light, floating chips, a hand-drawn underline */
+@property --border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes border-spin {
+  to { --border-angle: 360deg; }
+}
+@keyframes aurora {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(8%, -6%) scale(1.15); }
+  66% { transform: translate(-6%, 6%) scale(0.95); }
+}
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes underline-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; filter: none; transform: none !important; transition: none; }
+}
+
+/* Home page orbit graphics (components/animations): a turning globe, radar pulses, a tumbling gyroscope */
+@keyframes globe-spin {
+  from { background-position: 0 0; }
+  to { background-position: 200px 0; }
+}
+@keyframes radar-pulse {
+  from { transform: scale(0.25); opacity: 0.7; }
+  to { transform: scale(1); opacity: 0; }
+}
+@keyframes gyro-spin {
+  from { transform: rotateZ(var(--turn, 0deg)) rotateX(var(--tilt, 70deg)) rotateY(0deg); }
+  to { transform: rotateZ(var(--turn, 0deg)) rotateX(var(--tilt, 70deg)) rotateY(360deg); }
+}
+
+/* Printing (attendance reports and other "Print or PDF" pages): leave out the site header and footer */
+@media print {
+  header, footer, [data-follower], [data-print-hide] { display: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff !important; }
+  .break-inside-avoid { break-inside: avoid; }
+}
+
+/* Notification bell: a short ring when there is something new */
+@keyframes bell {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+  75% { transform: rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[bell"] { animation: none !important; }
+}
+
+/* Course roadmap (components/online/TechRoadmap.jsx): the lane lines flow along the road, the dotted
+   arcs drift, the arrows blink one after another, the stops pop in and the current stop's ring pulses */
+@keyframes roadmap-flow {
+  to { stroke-dashoffset: -68; }
+}
+@keyframes roadmap-dots {
+  to { stroke-dashoffset: -26; }
+}
+@keyframes roadmap-chevron {
+  0%, 100% { opacity: 0.2; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(var(--nudge, 4px)); }
+}
+@keyframes roadmap-pop {
+  0% { transform: translate(-50%, -50%) scale(0); }
+  70% { transform: translate(-50%, -50%) scale(1.12); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes roadmap-ring {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes roadmap-lane {
+  to { background-position: 0 34px; }
+}

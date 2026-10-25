@@ -1,23 +1,51 @@
 import fs from "fs";
 import path from "path";
 import courseVideoTable from "../models/courseVideo.model.js";
+import coursePurchaseTable from "../models/coursePurchase.model.js";
+import subscriptionTable from "../models/subscription.model.js";
+import videoViewTable from "../models/videoView.model.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { staffCourse } from "../utils/selfPacedCourses.js";
-import { COURSE_NAMES } from "../config/plans.js";
-import { COURSE_VIDEO_DIR } from "../config/upload.js";
+import { COURSE_NAMES, coursePrices, planById, todayKey } from "../config/plans.js";
+import { COURSE_VIDEO_DIR, VIDEO_RE } from "../config/upload.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
 
-// Videos for the self-paced courses' lessons: teachers upload them (front-end/public/videos/courses) and an admin
+// Videos for the self-paced courses' lessons: teachers upload them (private storage) and an admin
 // approves them before they play. The lesson list itself lives in the front-end (pages/Courses/*/courseData.js).
 
 const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const isId = (value) => /^[a-f0-9]{24}$/i.test(String(value || ""));
 const LESSON_ID_RE = /^[a-z0-9-]{1,100}$/i;
 const courseName = (id) => COURSE_NAMES[id] || id;
-const urlOf = (filename) => `/videos/courses/${filename}`;
+const urlOf = (filename) => `/api/course-videos/video/${filename}`;
 const removeFile = (filename) => filename && fs.promises.unlink(path.join(COURSE_VIDEO_DIR, filename)).catch(() => {});
 const MANAGE_LINK = "/offline/videos";
+
+const studentMayWatch = async (userId, course, lessonId) => {
+    if (await coursePurchaseTable.exists({ user: userId, course, status: "active" })) return true;
+    if (!COURSE_IDS.includes(course)) return false;
+    if (coursePrices()[course] === 0) return true;
+
+    const now = new Date();
+    const subscription = await subscriptionTable.findOne({
+        user: userId, status: "active", startsAt: { $lte: now }, expiresAt: { $gt: now }
+    }).sort({ expiresAt: -1 });
+    if (!subscription) return false;
+
+    const plan = planById(subscription.plan);
+    if (!plan) return false;
+    if (plan.dailyVideoLimit === null && plan.courseLimit === null) return true;
+    if (!subscription.trialCourses?.includes(course)) return false;
+
+    const day = todayKey();
+    if (await videoViewTable.exists({ user: userId, day, course, lessonId })) return true;
+    if (await videoViewTable.countDocuments({ user: userId, day }) >= plan.dailyVideoLimit) return false;
+    await videoViewTable.create({ user: userId, day, course, lessonId }).catch((error) => {
+        if (error.code !== 11000) throw error;
+    });
+    return true;
+};
 
 // The approved video's address for a lesson, or null (used when a learner opens the lesson)
 export const approvedVideo = async (course, lessonId) => {
@@ -54,6 +82,35 @@ export const lessons_with_video = async (req, res) => {
     try {
         const ids = await courseVideoTable.distinct("lessonId", { course: req.params.course, status: "approved" });
         return res.json({ success: true, data: ids });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// GET /api/course-videos/video/:filename — approved videos require the same course access as opening a lesson.
+export const stream_course_video = async (req, res) => {
+    const filename = String(req.params.filename || "");
+    if (!VIDEO_RE.test(filename)) return res.status(404).json({ success: false, message: "Video not found" });
+    try {
+        const video = await courseVideoTable.findOne({ "file.filename": filename }, "course lessonId status uploadedBy").lean();
+        if (!video || !fs.existsSync(path.join(COURSE_VIDEO_DIR, filename))) {
+            return res.status(404).json({ success: false, message: "Video not found" });
+        }
+
+        const admin = req.account.role === "admin";
+        const teacher = req.account.role === "teacher" && (
+            video.status === "approved" || String(video.uploadedBy) === String(req.account._id)
+        );
+        if (!admin && !teacher) {
+            if (video.status !== "approved" || !(await studentMayWatch(req.account._id, video.course, video.lessonId))) {
+                return res.status(404).json({ success: false, message: "Video not found" });
+            }
+        }
+
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("Content-Type", filename.endsWith(".webm") ? "video/webm" : "video/mp4");
+        return res.sendFile(filename, { root: COURSE_VIDEO_DIR });
     } catch (error) {
         return serverError(res, error);
     }

@@ -123,16 +123,19 @@ export const courseImageUpload = (req, res, next) => {
     });
 };
 
-// ---------- lesson videos (front-end/public/videos) ----------
+// ---------- private lesson videos ----------
 
-// Videos are uploaded into the front-end's public folder (never pasted as YouTube / Vimeo links):
-//   videos/online   Online course lessons (no approval)
-//   videos/courses  self-paced course lessons (shown once an admin approves them)
-// The dev server serves them from there; in production the back-end serves the same folder at /videos.
-// Names are random, and only students allowed to watch are given a video's address.
-export const PUBLIC_VIDEO_ROOT = process.env.PUBLIC_VIDEO_DIR || path.join(here, "..", "..", "front-end", "public", "videos");
-export const ONLINE_VIDEO_DIR = path.join(PUBLIC_VIDEO_ROOT, "online");
-export const COURSE_VIDEO_DIR = path.join(PUBLIC_VIDEO_ROOT, "courses");
+// Keep uploads outside the repository so frontend builds cannot publish them.
+const PROJECT_ROOT = path.resolve(here, "..", "..");
+export const VIDEO_STORAGE_DIR = path.resolve(
+    process.env.VIDEO_STORAGE_DIR || process.env.PUBLIC_VIDEO_DIR || path.join(PROJECT_ROOT, "..", "samaale-academy-videos")
+);
+const storageRelativeToProject = path.relative(PROJECT_ROOT, VIDEO_STORAGE_DIR);
+if (storageRelativeToProject === "" || (!storageRelativeToProject.startsWith(`..${path.sep}`) && storageRelativeToProject !== ".." && !path.isAbsolute(storageRelativeToProject))) {
+    throw new Error("VIDEO_STORAGE_DIR must be outside the project directory");
+}
+export const ONLINE_VIDEO_DIR = path.join(VIDEO_STORAGE_DIR, "online");
+export const COURSE_VIDEO_DIR = path.join(VIDEO_STORAGE_DIR, "courses");
 fs.mkdirSync(ONLINE_VIDEO_DIR, { recursive: true });
 fs.mkdirSync(COURSE_VIDEO_DIR, { recursive: true });
 export const VIDEO_RE = /^[a-f0-9-]{36}\.(mp4|webm)$/;
@@ -151,7 +154,7 @@ const videoMulter = (dir) => multer({
 });
 const videoMulters = { online: videoMulter(ONLINE_VIDEO_DIR), courses: videoMulter(COURSE_VIDEO_DIR) };
 
-// One video in the "video" field, up to 256 GB, saved in front-end/public/videos/<folder>.
+// One video in the "video" field, up to 256 GB, saved in private storage/<folder>.
 // Sets req.videoFile = { filename, originalName, mimeType, size, url }.
 export const videoUpload = (folder) => (req, res, next) => {
     videoMulters[folder].single("video")(req, res, (error) => {
@@ -162,7 +165,7 @@ export const videoUpload = (folder) => (req, res, next) => {
         if (!req.file) return res.status(400).json({ success: false, message: "Choose a video to upload" });
         req.videoFile = {
             filename: req.file.filename, originalName: req.file.originalname.slice(0, 200), mimeType: videoMime(req.file), size: req.file.size,
-            url: `/videos/${folder}/${req.file.filename}`
+            url: folder === "online" ? `/api/online/files/${req.file.filename}` : `/api/course-videos/video/${req.file.filename}`
         };
         next();
     });

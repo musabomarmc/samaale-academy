@@ -2,6 +2,7 @@
 
 One Node.js server runs everything: the API, the built website (`front-end/dist`) and the uploaded files.
 It needs **MongoDB** and a **disk that keeps its files** between restarts (uploads and lesson videos are stored on disk).
+Lesson videos live outside the project directory and are only streamed from authenticated API routes.
 
 ## 1. What you need
 
@@ -28,6 +29,7 @@ Copy `.env.example` to `.env` on the server and fill it in. Required for product
 | `JWT_SECRET` | 32+ random characters: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `EMAIL`, `EMAIL_PASSWORD` | Gmail address and App Password |
 | `TRUST_PROXY` | `1` when Nginx (or the host's proxy) is in front of the server |
+| `VIDEO_STORAGE_DIR` | A private, persistent folder outside the project, e.g. `/var/data/samaale-videos` |
 
 Live classes inside the website (the "Samaale live room"): set `LIVE_ANNOUNCED_IP` to the server's **public IP address** and open
 **UDP and TCP ports 40000–40499** in the firewall (`sudo ufw allow 40000:40499/udp && sudo ufw allow 40000:40499/tcp`), because
@@ -64,8 +66,17 @@ pm2 save && pm2 startup                # restart automatically after a reboot
 npm run create-super-admin -- you@example.com "Your Name" "AStrongPassword1"
 ```
 
-The lesson videos are **not** copied into the build: the server streams them from `front-end/public/reactjs` and
-`front-end/public/videos`. Copy those folders to the server too (e.g. with `rsync -avP front-end/public/reactjs server:/var/www/samaale-academy/front-end/public/`).
+The React.js course videos are public static files in `front-end/public/reactjs`; copy that folder to the server too.
+Uploaded lesson videos are private: create the configured storage directory on the persistent disk and, when migrating
+an existing installation, copy `front-end/public/videos/` into it once before restarting the server:
+
+```bash
+mkdir -p /var/data/samaale-videos
+rsync -avP front-end/public/videos/ /var/data/samaale-videos/
+```
+
+Set `VIDEO_STORAGE_DIR=/var/data/samaale-videos` in `.env`. After confirming playback through the signed-in website,
+remove the old `front-end/public/videos` copy from the server so it is no longer exposed by the frontend dev server.
 
 ### Nginx (https, large uploads)
 
@@ -104,8 +115,8 @@ Set `TRUST_PROXY=1` in `.env` and run `pm2 restart samaale`.
 ## 4. Render / Railway (alternative)
 
 - Build command: `npm run build` · Start command: `npm start` · Health check: `/api/health`
-- Add a **persistent disk** and keep the uploads on it: mount it at `back-end/uploads`, and set
-  `PUBLIC_VIDEO_DIR=/var/data/videos` (any folder on the disk) for the uploaded lesson videos.
+- Add a **persistent disk** for uploads and lesson videos: mount it at `/var/data`, keep uploads at
+  `back-end/uploads`, and set `VIDEO_STORAGE_DIR=/var/data/samaale-videos`.
 - Set the settings from step 2 in the host's environment page, with `TRUST_PROXY=1`.
 
 ## 5. Before going live
@@ -122,11 +133,12 @@ Set `TRUST_PROXY=1` in `.env` and run `pm2 restart samaale`.
 
 ## 6. Backups
 
-Back up three things regularly:
+Back up the database, uploads, and private lesson-video directory regularly. The example assumes
+`VIDEO_STORAGE_DIR=/var/data/samaale-videos`:
 
 ```bash
 mongodump --uri "$MONGODB_URI" --out backup/db-$(date +%F)          # Atlas also has automatic backups
-tar czf backup/uploads-$(date +%F).tgz back-end/uploads front-end/public/videos
+tar czf backup/uploads-$(date +%F).tgz back-end/uploads /var/data/samaale-videos
 ```
 
 ## 7. Updating

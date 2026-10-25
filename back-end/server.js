@@ -14,7 +14,7 @@ import assistantRouter from "./routers/assistant.router.js";
 import onlineRouter from "./routers/online.router.js";
 import courseVideosRouter from "./routers/courseVideos.router.js";
 import offlineRouter from "./routers/offline.router.js";
-import { AVATAR_DIR, COURSE_IMAGE_DIR, PUBLIC_VIDEO_ROOT } from "./config/upload.js";
+import { AVATAR_DIR, COURSE_IMAGE_DIR } from "./config/upload.js";
 import { connectDB } from "./config/db.js";
 import { reportEnvironment } from "./config/env.js";
 import { securityHeaders, stripOperators } from "./middleware/security.js";
@@ -84,8 +84,6 @@ if (PRODUCTION) {
         .replace('<meta property="og:type"', `<meta property="og:url" content="${site}/" />\n    <meta property="og:type"`);
     const sendIndex = (req, res) => res.set("Cache-Control", "no-cache").type("html").send(indexHtml);
 
-    // Lesson videos are not copied into dist (front-end/vite.config.js): serve them from front-end/public
-    app.use("/videos", express.static(PUBLIC_VIDEO_ROOT, { maxAge: "7d" }));
     app.use("/reactjs", express.static(path.join(here, "..", "front-end", "public", "reactjs"), { maxAge: "7d" }));
     // Built files have a fingerprint in their name, so browsers may keep them for a year
     app.use("/assets", express.static(path.join(DIST, "assets"), { maxAge: "365d", immutable: true }));

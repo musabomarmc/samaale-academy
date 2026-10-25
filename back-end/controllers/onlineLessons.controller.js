@@ -50,6 +50,11 @@ const CONTENT_TYPES = {
     ".mp4": "video/mp4", ".webm": "video/webm"
 };
 const isVideoFile = (name) => /.(mp4|webm)$/.test(name);
+const privateVideoFile = (file) => {
+    if (!file?.filename) return file;
+    const value = typeof file.toObject === "function" ? file.toObject() : file;
+    return { ...value, url: `/api/online/files/${file.filename}` };
+};
 
 // A material the teacher uploaded earlier (POST /lessons/upload), as the form sends it back; null if it is not a real upload
 const readFile = (value) => {
@@ -58,13 +63,13 @@ const readFile = (value) => {
     return { filename, originalName: text(value.originalName, 200) || filename, mimeType: CONTENT_TYPES[path.extname(filename)], size: Number(value.size) || 0 };
 };
 
-// The lesson video the teacher uploaded (POST /lessons/upload-video), stored in front-end/public/videos/online.
+// The lesson video the teacher uploaded (POST /lessons/upload-video), stored in private video storage.
 // Videos uploaded before that change stay in back-end/uploads/lessons and keep playing from there.
 const readVideo = (value) => {
     const filename = String(value?.filename || "");
     if (!VIDEO_RE.test(filename)) return null;
     const info = { filename, originalName: text(value.originalName, 200) || filename, mimeType: CONTENT_TYPES[path.extname(filename)], size: Number(value.size) || 0 };
-    if (fs.existsSync(path.join(ONLINE_VIDEO_DIR, filename))) return { ...info, url: `/videos/online/${filename}` };
+    if (fs.existsSync(path.join(ONLINE_VIDEO_DIR, filename))) return { ...info, url: `/api/online/files/${filename}` };
     return fs.existsSync(path.join(LESSON_DIR, filename)) ? info : null;
 };
 
@@ -192,6 +197,7 @@ export const list_lessons = async (req, res) => {
                 const s = statOf[String(l._id)] || {};
                 return {
                     ...l,
+                    videoFile: privateVideoFile(l.videoFile),
                     stats: {
                         opened: s.opened || 0, completed: s.completed || 0, submissions: s.submissions || 0, ungraded: s.ungraded || 0,
                         quizTaken: s.quizTaken || 0, quizAverage: s.quizTotal ? Math.round((s.quizScore / s.quizTotal) * 100) : null
@@ -214,7 +220,7 @@ export const create_lesson = async (req, res) => {
         const last = await onlineLessonTable.findOne({ course: course._id }, "order").sort({ order: -1 }).lean();
         const lesson = await onlineLessonTable.create({ ...values, course: course._id, order: (last?.order ?? -1) + 1, createdBy: req.account._id });
         await announce(lesson);
-        return res.status(201).json({ success: true, message: values.visible ? "Lesson added and visible to students" : "Lesson saved as hidden", data: lesson });
+        return res.status(201).json({ success: true, message: values.visible ? "Lesson added and visible to students" : "Lesson saved as hidden", data: { ...lesson.toObject(), videoFile: privateVideoFile(lesson.videoFile) } });
     } catch (error) {
         return serverError(res, error);
     }
@@ -234,7 +240,7 @@ export const update_lesson = async (req, res) => {
         const kept = new Set(filesOf(lesson));
         unlinkFiles(before.filter((name) => !kept.has(name)));
         await announce(lesson);
-        return res.json({ success: true, message: "Lesson saved", data: lesson });
+        return res.json({ success: true, message: "Lesson saved", data: { ...lesson.toObject(), videoFile: privateVideoFile(lesson.videoFile) } });
     } catch (error) {
         return serverError(res, error);
     }
@@ -294,7 +300,7 @@ export const upload_lesson_file = async (req, res) => {
     }
 };
 
-// POST /api/online/lessons/upload-video?course=ID  (multipart "video") — the lesson video, saved in front-end/public/videos/online.
+// POST /api/online/lessons/upload-video?course=ID  (multipart "video") — the lesson video, saved in private storage.
 // Online course videos need no approval: the video is used as soon as the lesson is saved.
 export const upload_lesson_video = async (req, res) => {
     try {
@@ -324,20 +330,24 @@ export const lesson_file = async (req, res) => {
                 allowed = Boolean(enrollment) && !feeDue(enrollment);
             }
         }
+        const videoPath = isVideoFile(filename) && fs.existsSync(path.join(ONLINE_VIDEO_DIR, filename))
+            ? ONLINE_VIDEO_DIR
+            : LESSON_DIR;
+        const fileExists = fs.existsSync(path.join(videoPath, filename));
         // Teachers can open a file they just uploaded, before the lesson is saved
-        if (!lesson && ["admin", "teacher"].includes(req.account.role)) allowed = fs.existsSync(path.join(LESSON_DIR, filename));
+        if (!lesson && ["admin", "teacher"].includes(req.account.role)) allowed = fileExists;
         if (!allowed) return res.status(404).json({ success: false, message: "File not found" });
 
         const ext = path.extname(filename);
         const original = lesson?.videoFile?.filename === filename ? lesson.videoFile.originalName : lesson?.resources.find((r) => r.file?.filename === filename)?.file.originalName;
         res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Cache-Control", "private, max-age=3600");
+        res.setHeader("Cache-Control", "private, no-store");
         // PDFs and videos open in the browser; Office files download with their original name
         if (![".pdf", ".mp4", ".webm"].includes(ext)) {
             const name = (original || filename).replace(/[\r\n"]/g, "");
             res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`);
         }
-        return res.sendFile(filename, { root: LESSON_DIR, headers: { "Content-Type": CONTENT_TYPES[ext] } });
+        return res.sendFile(filename, { root: videoPath, headers: { "Content-Type": CONTENT_TYPES[ext] } });
     } catch (error) {
         return serverError(res, error);
     }
@@ -425,7 +435,7 @@ const lessonForStudent = (lesson, progress) => {
     const quizTaken = Boolean(progress?.quiz?.at);
     return {
         _id: lesson._id, title: lesson.title, description: lesson.description, order: lesson.order, durationMinutes: lesson.durationMinutes ?? null,
-        video: lesson.video?.id ? lesson.video : null, videoFile: lesson.videoFile?.filename ? lesson.videoFile : null, resources: lesson.resources,
+        video: lesson.video?.id ? lesson.video : null, videoFile: lesson.videoFile?.filename ? privateVideoFile(lesson.videoFile) : null, resources: lesson.resources,
         quiz: lesson.quiz.map((q) => ({ question: q.question, options: q.options, ...(quizTaken && { answer: q.answer }) })),
         assignment: lesson.assignment?.instructions ? lesson.assignment : null,
         progress: progress ? { opens: progress.opens, completedAt: progress.completedAt, quiz: progress.quiz?.at ? progress.quiz : null, submission: progress.submission?.at ? progress.submission : null } : null

@@ -9,8 +9,7 @@ const blankQuestion = () => ({ question: "", options: ["", ""], answer: 0 });
 const DOCUMENT_TYPES = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx";
 const VIDEO_TYPES = "video/mp4,video/webm,.mp4,.webm";
 
-// Uploads one file for the course, reporting progress. Videos are saved in the site's public videos folder
-// (front-end/public/videos/online) and need no approval; materials stay private on the server.
+// Uploads one file for the course, reporting progress. Videos need no approval; videos and materials stay private on the server.
 const uploadFile = (courseId, file, onProgress, video) => {
     const form = new FormData();
     form.append(video ? "video" : "file", file);

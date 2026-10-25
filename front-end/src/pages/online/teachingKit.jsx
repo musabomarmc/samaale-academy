@@ -13,9 +13,10 @@ export const embedUrl = (video) => {
     return `https://player.vimeo.com/video/${video.id}?dnt=1${video.hash ? `&h=${video.hash}` : ""}`;
 };
 
-// Uploaded videos play from the public videos folder (file.url); materials, and videos uploaded before that change,
-// are served only to the course's students and staff
-export const lessonFileUrl = (file) => file.url || `/api/online/files/${file.filename}`;
+
+
+// Videos and lesson materials are served only to authenticated, enrolled students and course staff
+export const lessonFileUrl = (file) => (file?.url && !file.url.startsWith("/videos/") ? file.url : `/api/online/files/${file?.filename}`);
 
 // Sends a multipart form, reporting upload progress (videos can be large). Resolves to the server's { success, message, data }.
 export const uploadWithProgress = (url, form, onProgress) => new Promise((resolve) => {

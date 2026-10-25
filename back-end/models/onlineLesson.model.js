@@ -1,17 +1,17 @@
 import mongoose from "mongoose";
 
-// A lesson in an Online course: an uploaded video (MP4 / WebM in front-end/public/videos/online), materials (links or uploaded PDF, Word and
+// A lesson in an Online course: an uploaded video (MP4 / WebM in private video storage), materials (links or uploaded PDF, Word and
 // PowerPoint files), and an optional quiz and assignment.
 // Students in the course see visible lessons in their classroom, in `order`.
 // A file uploaded by the teacher: materials in back-end/uploads/lessons (served only to the course's students and staff),
-// videos in front-end/public/videos/online
+// videos in private video storage
 export const lessonFileSchema = new mongoose.Schema(
     {
         filename: { type: String, required: true },     // random name on disk
         originalName: String,
         mimeType: String,
         size: Number,
-        url: String                                     // videos in front-end/public/videos: the address to play them from
+        url: String                                     // private API route used to stream uploaded videos
     },
     { _id: false }
 );

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 // A video uploaded for a lesson of a self-paced course (React.js, React Native, Node.js, JavaScript).
-// The file is saved in front-end/public/videos/courses. Unlike Online course videos it needs an admin's approval:
+// The file is saved in private video storage. Unlike Online course videos it needs an admin's approval:
 //   pending   uploaded by a teacher, waiting for an admin
 //   approved  plays in the lesson (one per lesson; an admin's own upload is approved straight away)
 //   rejected  an admin turned it down (the file is deleted, the note stays for the teacher)

@@ -18,6 +18,7 @@ const LESSONS = {
     nodejs: () => import("../Courses/Nodejs course/courseData.js").then((m) => m.nodejsCourse),
     javascript: () => import("../Courses/JavaScript course/courseData.js").then((m) => m.javascriptCourse)
 };
+
 // the built-in courses that have lessons (the others are coming soon)
 const builtIn = allCourses.filter((c) => LESSONS[c.id]);
 const outlineOf = async (id) => {
@@ -25,6 +26,7 @@ const outlineOf = async (id) => {
     const res = await fetch(`/api/offline/courses/${id}`, { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
     return res.data?.sections || [];
 };
+
 const VIDEO_TYPES = "video/mp4,video/webm,.mp4,.webm";
 const smallButton = "inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800";
 

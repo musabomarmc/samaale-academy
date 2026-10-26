@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { BrowserRouter } from 'react-router-dom'
-import './i18n';
+import './i18n/index';
 import { ApiProvider } from "./context/api.context.jsx";
 import { RbacProvider } from "./context/rbac.context.jsx";
 import { ThemeProvider } from "./context/theme.context.jsx"

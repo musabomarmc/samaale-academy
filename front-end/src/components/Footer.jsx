@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Mail, MapPin, MessageCircle } from "lucide-react";
 import { FaFacebook, FaYoutube, FaLinkedin, FaInstagram } from "react-icons/fa";
 import { SITE, whatsappLink } from "../config/site.js";
-import { availableCourses } from "../pages/offline/courses.js";
+import { availableCourses } from "../offline/courses.js";
 import LogoMark from "../../public/brand/logo-mark.png";
 import { useT } from "../i18n/online.js";
 

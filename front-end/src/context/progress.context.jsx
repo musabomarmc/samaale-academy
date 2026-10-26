@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useApi } from "./api.context.jsx";
-import { courses } from "../pages/offline/courses.js";
+import { courses } from "../offline/courses.js";
 import { reportSessionEnd } from "../utils/sessionEvents.js";
 import { languageHeaders, localizeResponse } from "../i18n/online.js";
 

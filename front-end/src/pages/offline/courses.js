@@ -91,7 +91,7 @@ export const courses = [
         id: "python",
         courseName: "Python",
         courseDescription: "Master Python programming from basics to advanced concepts.",
-        courseImage: "/images/courses/python.png",
+        courseImage: "/images/courses/python-code.png", 
         icon: Code2,
         color: "teal",
         category: "programming",

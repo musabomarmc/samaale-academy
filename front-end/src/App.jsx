@@ -10,93 +10,94 @@ import MainLayout from "./components/MainLayout.jsx"
 import { useApi } from "./context/api.context.jsx";
 import { useIdleSignOut } from "./utils/siteSettings.js";
 import GuestRoute from "./components/GuestRoute.jsx";
-import { loadCustomCourses, onCoursesChange } from "./pages/offline/courses.js";
+import { loadCustomCourses, onCoursesChange } from "./offline/courses.js";
 import { dashboardPath } from "./utils/roles.js";
 
 // Pages load on demand so the first visit only downloads what it needs
-const AcademyHome = lazy(() => import("./pages/offline/Home.jsx"));
-const CoursesCatalog = lazy(() => import("./pages/public/CoursesCatalog.jsx"));
-const Instructors = lazy(() => import("./pages/public/Instructors.jsx"));
-const About = lazy(() => import("./pages/public/About.jsx"));
-const Pricing = lazy(() => import("./pages/public/Pricing.jsx"));
+const AcademyHome = lazy(() => import("./public/Home.jsx"));
+const CoursesCatalog = lazy(() => import("./public/CoursesCatalog.jsx"));
+const Instructors = lazy(() => import("./public/Instructors.jsx"));
+const About = lazy(() => import("./public/About.jsx"));
+const Pricing = lazy(() => import("./public/Pricing.jsx"));
 
 // authentication
-const SignIn = lazy(() => import("./pages/authentication/Sign_in.jsx"));
-const SignUp = lazy(() => import("./pages/authentication/Sign_up.jsx"));
-const ForgetPassword = lazy(() => import("./pages/authentication/ForgetPassword.jsx"));
-const EditProfile = lazy(() => import("./pages/authentication/EditProfile.jsx"));
-const Unauthorized = lazy(() => import("./pages/authentication/Unauthorized.jsx"));
+const SignIn = lazy(() => import("./authentication/Sign_in.jsx"));
+const SignUp = lazy(() => import("./authentication/Sign_up.jsx"));
+const ForgetPassword = lazy(() => import("./authentication/ForgetPassword.jsx"));
+const EditProfile = lazy(() => import("./authentication/EditProfile.jsx"));
+const Unauthorized = lazy(() => import("./authentication/Unauthorized.jsx"));
 
 // dashboards
-const StudentDashboard = lazy(() => import("./pages/online/StudentDashboard.jsx"));
-const TeacherDashboard = lazy(() => import("./pages/online/TeacherDashboard.jsx"));
-const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
-const MyCourses = lazy(() => import("./pages/online/MyCourses.jsx"));
-const Approvals = lazy(() => import("./pages/admin/Approvals.jsx"));
-const LegalEditor = lazy(() => import("./pages/admin/LegalEditor.jsx"));
-const AdminAds = lazy(() => import("./pages/admin/Ads.jsx"));
+const StudentDashboard = lazy(() => import("./offline/StudentDashboard.jsx"));
+const TeacherDashboard = lazy(() => import("./offline/TeacherDashboard.jsx"));
+const AdminDashboard = lazy(() => import("./admin/AdminDashboard.jsx"));
+const AdminUsers = lazy(() => import("./admin/AdminUsers.jsx"));
+const MyCourses = lazy(() => import("./offline/MyCourses.jsx"));
+const Approvals = lazy(() => import("./admin/Approvals.jsx"));
+const LegalEditor = lazy(() => import("./admin/LegalEditor.jsx"));
+const AdminAds = lazy(() => import("./admin/Ads.jsx"));
 // Online program
-const OnlineHome = lazy(() => import("./pages/online/OnlineHome.jsx"));
-const AvailableCourses = lazy(() => import("./pages/online/AvailableCourses.jsx"));
-const OnlineCourseDetail = lazy(() => import("./pages/online/OnlineCourseDetail.jsx"));
-const MyApplications = lazy(() => import("./pages/online/MyApplications.jsx"));
-const OnlineMyReport = lazy(() => import("./pages/online/MyReport.jsx"));
-const OnlineDashboard = lazy(() => import("./pages/online/OnlineDashboard.jsx"));
-const ManageCourses = lazy(() => import("./pages/online/ManageCourses.jsx"));
-const CourseEditor = lazy(() => import("./pages/online/CourseEditor.jsx"));
-const OnlineApplications = lazy(() => import("./pages/online/Applications.jsx"));
-const OnlineStudents = lazy(() => import("./pages/online/Students.jsx"));
-const OnlineStudentProfile = lazy(() => import("./pages/online/StudentProfile.jsx"));
-const OnlineAttendance = lazy(() => import("./pages/online/Attendance.jsx"));
-const LiveClasses = lazy(() => import("./pages/online/LiveClasses.jsx"));
-const LiveRoom = lazy(() => import("./pages/online/LiveRoom.jsx"));
-const Accountability = lazy(() => import("./pages/online/Accountability.jsx"));
-const OfflineStudents = lazy(() => import("./pages/offline/OfflineStudents.jsx"));
-const OfflineTeachers = lazy(() => import("./pages/offline/OfflineTeachers.jsx"));
-const OnlineTeachers = lazy(() => import("./pages/online/Teachers.jsx"));
-const OnlineTeacherProfile = lazy(() => import("./pages/online/TeacherProfile.jsx"));
-const OnlineTeacherPayments = lazy(() => import("./pages/online/TeacherPayments.jsx"));
-const OnlineMyPayments = lazy(() => import("./pages/online/MyPayments.jsx"));
-const OnlineLessons = lazy(() => import("./pages/online/Lessons.jsx"));
-const CourseVideos = lazy(() => import("./pages/offline/CourseVideos.jsx"));
-const OfflineDashboard = lazy(() => import("./pages/offline/OfflineDashboard.jsx"));
-const OfflineCourses = lazy(() => import("./pages/offline/OfflineCourses.jsx"));
-const OfflineCourseEditor = lazy(() => import("./pages/offline/OfflineCourseEditor.jsx"));
-const CustomCoursePlayer = lazy(() => import("./pages/offline/shared/CustomCoursePlayer.jsx"));
-const OnlineClassroom = lazy(() => import("./pages/online/Classroom.jsx"));
-const OnlineClassroomCourse = lazy(() => import("./pages/online/ClassroomCourse.jsx"));
-const OnlineReports = lazy(() => import("./pages/online/Reports.jsx"));
-const OnlineSettings = lazy(() => import("./pages/online/OnlineSettings.jsx"));
-const OnlineCourseFees = lazy(() => import("./pages/online/CourseFees.jsx"));
-const OnlinePayFee = lazy(() => import("./pages/online/PayCourseFee.jsx"));
-const Notifications = lazy(() => import("./pages/online/Notifications.jsx"));
-const AdminPayments = lazy(() => import("./pages/admin/AdminPayments.jsx"));
-const AdminFinanceReport = lazy(() => import("./pages/admin/AdminFinanceReport.jsx"));
+const OnlineHome = lazy(() => import("./online/OnlineHome.jsx"));
+const AvailableCourses = lazy(() => import("./online/AvailableCourses.jsx"));
+const OnlineCourseDetail = lazy(() => import("./online/OnlineCourseDetail.jsx"));
+const MyApplications = lazy(() => import("./online/MyApplications.jsx"));
+const OnlineMyReport = lazy(() => import("./online/MyReport.jsx"));
+const OnlineDashboard = lazy(() => import("./online/OnlineDashboard.jsx"));
+const ManageCourses = lazy(() => import("./online/ManageCourses.jsx"));
+const CourseEditor = lazy(() => import("./online/CourseEditor.jsx"));
+const OnlineApplications = lazy(() => import("./online/Applications.jsx"));
+const OnlineStudents = lazy(() => import("./online/Students.jsx"));
+const OnlineStudentProfile = lazy(() => import("./online/StudentProfile.jsx"));
+const OnlineAttendance = lazy(() => import("./online/Attendance.jsx"));
+const LiveClasses = lazy(() => import("./online/LiveClasses.jsx"));
+const LiveRoom = lazy(() => import("./online/LiveRoom.jsx"));
+const Accountability = lazy(() => import("./online/Accountability.jsx"));
+const OfflineStudents = lazy(() => import("./offline/OfflineStudents.jsx"));
+const OfflineTeachers = lazy(() => import("./offline/OfflineTeachers.jsx"));
+const OnlineTeachers = lazy(() => import("./online/Teachers.jsx"));
+const OnlineTeacherProfile = lazy(() => import("./online/TeacherProfile.jsx"));
+const OnlineTeacherPayments = lazy(() => import("./online/TeacherPayments.jsx"));
+const OnlineMyPayments = lazy(() => import("./online/MyPayments.jsx"));
+const OnlineLessons = lazy(() => import("./online/Lessons.jsx"));
+const CourseVideos = lazy(() => import("./offline/CourseVideos.jsx"));
+const OfflineDashboard = lazy(() => import("./offline/OfflineDashboard.jsx"));
+const OfflineCourses = lazy(() => import("./offline/OfflineCourses.jsx"));
+const OfflineCourseEditor = lazy(() => import("./offline/OfflineCourseEditor.jsx"));
+const BuiltInCourseEditor = lazy(() => import("./offline/BuiltInCourseEditor.jsx"));
+const CustomCoursePlayer = lazy(() => import("./offline/shared/CustomCoursePlayer.jsx"));
+const OnlineClassroom = lazy(() => import("./online/Classroom.jsx"));
+const OnlineClassroomCourse = lazy(() => import("./online/ClassroomCourse.jsx"));
+const OnlineReports = lazy(() => import("./online/Reports.jsx"));
+const OnlineSettings = lazy(() => import("./online/OnlineSettings.jsx"));
+const OnlineCourseFees = lazy(() => import("./online/CourseFees.jsx"));
+const OnlinePayFee = lazy(() => import("./online/PayCourseFee.jsx"));
+const Notifications = lazy(() => import("./online/Notifications.jsx"));
+const AdminPayments = lazy(() => import("./admin/AdminPayments.jsx"));
+const AdminFinanceReport = lazy(() => import("./admin/AdminFinanceReport.jsx"));
 
 // plans & certificates
-const Checkout = lazy(() => import("./pages/billing/Checkout.jsx"));
-const CardReturn = lazy(() => import("./pages/billing/CardReturn.jsx"));
-const MyPlan = lazy(() => import("./pages/billing/MyPlan.jsx"));
-const Certificate = lazy(() => import("./pages/billing/Certificate.jsx"));
-const VerifyCertificate = lazy(() => import("./pages/public/VerifyCertificate.jsx"));
+const Checkout = lazy(() => import("./billing/Checkout.jsx"));
+const CardReturn = lazy(() => import("./billing/CardReturn.jsx"));
+const MyPlan = lazy(() => import("./billing/MyPlan.jsx"));
+const Certificate = lazy(() => import("./billing/Certificate.jsx"));
+const VerifyCertificate = lazy(() => import("./public/VerifyCertificate.jsx"));
 
-const NeedHelp = lazy(() => import("./pages/need-help/NeedHelp.jsx"));
-const ContactPage = lazy(() => import("./pages/need-help/ContactPage.jsx"));
-const Settings = lazy(() => import("./pages/settings/Settings.jsx"));
-const NotFound = lazy(() => import("./pages/NotFound.jsx"));
-const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy.jsx"));
-const TermsOfUse = lazy(() => import("./pages/legal/TermsOfUse.jsx"));
+const NeedHelp = lazy(() => import("./need-help/NeedHelp.jsx"));
+const ContactPage = lazy(() => import("./need-help/ContactPage.jsx"));
+const Settings = lazy(() => import("./settings/Settings.jsx"));
+const NotFound = lazy(() => import("./public/NotFound.jsx"));
+const PrivacyPolicy = lazy(() => import("./legal/PrivacyPolicy.jsx"));
+const TermsOfUse = lazy(() => import("./legal/TermsOfUse.jsx"));
 
 // courses: a video player page + a full-page presentation for each course
-const ReactCoursePlayer = lazy(() => import("./pages/offline/React js Course/ReactCoursePlayer.jsx"));
-const ReactCoursePresentation = lazy(() => import("./pages/offline/React js Course/React-course-presentation.jsx"));
-const JavaScriptCoursePlayer = lazy(() => import("./pages/offline/JavaScript course/JavaScriptCoursePlayer.jsx"));
-const JavaScriptCoursePresentation = lazy(() => import("./pages/offline/JavaScript course/JavaScript-course-presentation.jsx"));
-const NodejsCoursePlayer = lazy(() => import("./pages/offline/Nodejs course/NodejsCoursePlayer.jsx"));
-const NodejsCoursePresentation = lazy(() => import("./pages/offline/Nodejs course/Nodejs-course.jsx"));
-const ReactNativeCoursePlayer = lazy(() => import("./pages/offline/React Native course/ReactNativeCoursePlayer.jsx"));
-const ReactNativeCoursePresentation = lazy(() => import("./pages/offline/React Native course/React-Native-course.jsx"));
+const ReactCoursePlayer = lazy(() => import("./offline/React js Course/ReactCoursePlayer.jsx"));
+const ReactCoursePresentation = lazy(() => import("./offline/React js Course/React-course-presentation.jsx"));
+const JavaScriptCoursePlayer = lazy(() => import("./offline/JavaScript course/JavaScriptCoursePlayer.jsx"));
+const JavaScriptCoursePresentation = lazy(() => import("./offline/JavaScript course/JavaScript-course-presentation.jsx"));
+const NodejsCoursePlayer = lazy(() => import("./offline/Nodejs course/NodejsCoursePlayer.jsx"));
+const NodejsCoursePresentation = lazy(() => import("./offline/Nodejs course/Nodejs-course.jsx"));
+const ReactNativeCoursePlayer = lazy(() => import("./offline/React Native course/ReactNativeCoursePlayer.jsx"));
+const ReactNativeCoursePresentation = lazy(() => import("./offline/React Native course/React-Native-course.jsx"));
 
 const PageLoader = () => (
     <div className="min-h-[60vh] flex items-center justify-center">
@@ -282,6 +283,7 @@ const App = () => {
                         <Route path="/admin/finance" element={<AdminFinanceReport />} />
                         <Route path="/admin/legal" element={<LegalEditor />} />
                         <Route path="/admin/ads" element={<AdminAds />} />
+                        <Route path="/offline/courses/built-in/:courseId" element={<BuiltInCourseEditor />} />
                     </Route>
                 </Route>
 

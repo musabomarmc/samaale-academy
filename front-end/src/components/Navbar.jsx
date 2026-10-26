@@ -12,8 +12,8 @@ import Avatar from "./Avatar.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 import LanguageToggle from "./LanguageToggle.jsx";
 import LogoMark from "../../public/brand/logo-mark.png";
-import { onlineSections } from "../pages/online/onlineSections.js";
-import { offlineSections } from "../pages/offline/offlineSections.js";
+import { onlineSections } from "../online/onlineSections.js";
+import { offlineSections } from "../offline/offlineSections.js";
 import { useT, tr } from "../i18n/online.js";
 
 const COURSE_LINKS = [

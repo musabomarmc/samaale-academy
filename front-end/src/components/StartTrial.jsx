@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { useSubscription } from "../context/subscription.context.jsx";
-import { availableCourses } from "../pages/offline/courses.js";
+import { availableCourses } from "../offline/courses.js";
 import CourseLogo from "./CourseLogo.jsx";
 import { useT } from "../i18n/online.js";
 

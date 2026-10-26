@@ -5,6 +5,7 @@ import {
 import {
     list_offline_teachers, create_offline_teacher, update_offline_teacher, set_offline_teacher_status, list_offline_students, offline_student_profile, create_offline_student
 } from "../controllers/offlinePeople.controller.js";
+import { get_built_in_meta, save_built_in_meta, list_built_in_meta } from "../controllers/builtInCourseMeta.controller.js";
 import { verifyToken, requireRoles, requireProgram } from "../middleware/auth.middleware.js";
 import { loadSelfPacedCourses } from "../utils/selfPacedCourses.js";
 import { courseImageUpload } from "../config/upload.js";
@@ -48,5 +49,10 @@ router.patch("/teachers/:id/status", admins, set_offline_teacher_status);
 router.post("/students", admins, create_offline_student);
 router.patch("/manage/courses/:id/review", admins, review_course);
 router.patch("/manage/courses/:id/publish", admins, publish_course);
+
+// Built-in course metadata (admins only) — edit sections/lessons for React.js, React Native, Node.js, JavaScript
+router.get("/manage/built-in", admins, list_built_in_meta);
+router.get("/manage/built-in/:courseId", staff, get_built_in_meta);
+router.put("/manage/built-in/:courseId", admins, save_built_in_meta);
 
 export default router;

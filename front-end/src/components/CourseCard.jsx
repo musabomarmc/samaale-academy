@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Award, BookOpen, CheckCircle2, Clock, ShoppingBag, Signal } from "lucide-react";
 import { useState } from "react";
-import { formatMinutes } from "../pages/Courses/courses.js";
+import { formatMinutes } from "../pages/offline/courses.js";
 import { COURSE_COLORS } from "./courseColors.js";
 import CourseLogo from "./CourseLogo.jsx";
 import { useT } from "../i18n/online.js";

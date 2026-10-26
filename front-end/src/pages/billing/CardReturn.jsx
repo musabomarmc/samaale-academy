@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { useSubscription } from "../../context/subscription.context.jsx";
 import { useApi } from "../../context/api.context.jsx";
 import { useT } from "../../i18n/online.js";
-import { courses } from "../Courses/courses.js";
+import { courses } from "../offline/courses.js";
 
 const RETRIES = 6;          // WaafiPay can take a few seconds to record an approved payment
 const RETRY_EVERY = 3000;

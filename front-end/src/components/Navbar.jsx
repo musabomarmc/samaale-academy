@@ -1,7 +1,7 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-    BookOpen, ChevronDown, Code2, Palette, Briefcase, Menu, X, Sun, Moon, LayoutDashboard,
+    BookOpen, ChevronDown, Code2, Palette, Briefcase, Menu, X, Sun, Moon, LayoutDashboard, BarChart3,
     GraduationCap, User, Settings, LogOut, ShieldCheck, Crown, Wallet, Scale, Bell, Megaphone,
     Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight
 } from "lucide-react";
@@ -342,8 +342,10 @@ const Navbar = () => {
                                                 {showPlan && <Link to="/my-plan" className={menuItemClass}><Crown className="h-4 w-4" /> {t("My plan")}</Link>}
                                                 {isAdmin && (
                                                     <>
+                                                        <Link to="/admin/users" className={menuItemClass}><Users className="h-4 w-4" /> {t("Manage users")}</Link>
                                                         <Link to="/admin/approvals" className={menuItemClass}><ShieldCheck className="h-4 w-4" /> {t("Approvals")}</Link>
                                                         <Link to="/admin/payments" className={menuItemClass}><Wallet className="h-4 w-4" /> {t("Payments")}</Link>
+                                                        <Link to="/admin/finance" className={menuItemClass}><BarChart3 className="h-4 w-4" /> {t("Finance report")}</Link>
                                                         <Link to="/admin/legal" className={menuItemClass}><Scale className="h-4 w-4" /> {t("Legal pages")}</Link>
                                                         <Link to="/admin/ads" className={menuItemClass}><Megaphone className="h-4 w-4" /> {t("Advertising")}</Link>
                                                     </>
@@ -484,8 +486,10 @@ const Navbar = () => {
                             <>
                                 <SectionLabel>{t("Admin")}</SectionLabel>
                                 <div className="space-y-1">
+                                    <MobileRow to="/admin/users" label={t("Manage users")} Icon={Users} />
                                     <MobileRow to="/admin/approvals" label={t("Approvals")} Icon={ShieldCheck} />
                                     <MobileRow to="/admin/payments" label={t("Payments")} Icon={Wallet} />
+                                    <MobileRow to="/admin/finance" label={t("Finance report")} Icon={BarChart3} />
                                     <MobileRow to="/admin/legal" label={t("Legal pages")} Icon={Scale} />
                                     <MobileRow to="/admin/ads" label={t("Advertising")} Icon={Megaphone} />
                                 </div>

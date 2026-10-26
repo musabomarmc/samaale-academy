@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Film, Loader2, Mail, MapPin, Pencil, Phone, Presentation, UserPlus } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "../online/onlineKit.jsx";
 import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
 import { BookOpen } from "lucide-react";

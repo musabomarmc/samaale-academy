@@ -5,10 +5,10 @@ import {
 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import CourseImageField from "../../components/online/CourseImageField.jsx";
-import { Page, Panel } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "../online/onlineKit.jsx";
 import { Notice, PageHeading, fileSize, primaryButton, secondaryButton, uploadWithProgress } from "../online/teachingKit.jsx";
-import { CATEGORIES, loadCustomCourses } from "../Courses/courses.js";
+import { CATEGORIES, loadCustomCourses } from "./courses.js";
 import { COLORS, LEVELS, STATUS } from "./offlineKit.jsx";
 import { useT } from "../../i18n/online.js";
 

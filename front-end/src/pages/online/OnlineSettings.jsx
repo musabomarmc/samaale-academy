@@ -5,7 +5,7 @@ import {
     Server, ShieldCheck, Smartphone, Tag, Undo2, UserCheck, Wallet
 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { Page } from "../dashboard/DashboardKit.jsx";
+import { Page } from "../../components/DashboardKit.jsx";
 import { inputClass } from "./onlineKit.jsx";
 import { Notice, PageHeading, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT } from "../../i18n/online.js";

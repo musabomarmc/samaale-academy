@@ -10,7 +10,7 @@ import { whatsappLink } from "../../config/site.js";
 import { parsePaymentSms, somaliMoment, localNumber, normalizeNumber, describePayment, formatSomaliTime } from "../../utils/paymentSms.js";
 import { METHOD_NAMES } from "../../utils/paymentMethods.js";
 import { useT, rich } from "../../i18n/online.js";
-import { courses } from "../Courses/courses.js";
+import { courses } from "../offline/courses.js";
 import PriceTag from "../../components/PriceTag.jsx";
 
 

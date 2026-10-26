@@ -5,7 +5,7 @@ import {
     TextField, SelectField, PasswordField, CheckboxField, OtpField, ResendButton, Alert, useCountdown
 } from "../../../components/auth/FormKit.jsx";
 import { Wizard, useSignupForm, collect, filled, emailError, toFormData, PHONE_RE, CountryList } from "./wizard.jsx";
-import { availableCourses } from "../../Courses/courses.js";
+import { availableCourses } from "../../offline/courses.js";
 import { useT, rich } from "../../../i18n/online.js";
 
 const COURSE_OPTIONS = availableCourses.map((course) => ({ value: course.id, label: course.courseName }));

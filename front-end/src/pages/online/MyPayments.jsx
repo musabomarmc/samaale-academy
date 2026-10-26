@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { BadgeCheck, CalendarClock, Hourglass, Loader2, WalletCards } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { Page, Panel, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, dateLabel } from "./onlineKit.jsx";
 import { PAYOUT_METHODS, PAY_STATUS, PageHeading, money, monthLabel } from "./teachingKit.jsx";
 import { useT } from "../../i18n/online.js";

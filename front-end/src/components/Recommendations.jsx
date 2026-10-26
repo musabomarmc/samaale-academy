@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles, Video } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
-import { courses } from "../pages/Courses/courses.js";
+import { courses } from "../pages/offline/courses.js";
 import { COURSE_COLORS } from "./courseColors.js";
 import CourseLogo from "./CourseLogo.jsx";
 import { languageHeaders, useT, verbatim } from "../i18n/online.js";

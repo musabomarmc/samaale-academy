@@ -1,6 +1,6 @@
 import { Sun, Moon, Monitor, Globe, Check } from 'lucide-react';
 import { useTheme } from "../../../context/theme.context.jsx";
-import LanguageSwitcher from "../../../components/LanguageSwitcher.jsx";
+import LanguageSwitcher from "../components/LanguageSwitcher.jsx";
 import { useT, tr } from "../../../i18n/online.js";
 
 const THEMES = [

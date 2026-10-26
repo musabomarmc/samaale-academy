@@ -5,7 +5,7 @@ import { useApi } from "../../../context/api.context.jsx";
 import Avatar from "../../../components/Avatar.jsx";
 import StatusBadge from "../../../components/StatusBadge.jsx";
 import { displayName, roleLabel } from "../../../utils/roles.js";
-import { courses } from "../../Courses/courses.js";
+import { courses } from "../../offline/courses.js";
 import { useT, tr, formatDate } from "../../../i18n/online.js";
 
 const Row = ({ label, value }) => {

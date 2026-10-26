@@ -7,7 +7,7 @@ import { takeSignOutNotice } from "../../utils/sessionEvents.js";
 import {
     AccentProvider, ACCENTS, Alert, TextField, PasswordField, OtpField, PrimaryButton, ResendButton, useCountdown
 } from "../../components/auth/FormKit.jsx";
-import AuthLayout, { Highlights } from "../../components/auth/AuthLayout.jsx";
+import AuthLayout, { Highlights } from "./components/AuthLayout.jsx";
 import { useT, tr } from "../../i18n/online.js";
 
 const PANEL = {

@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { BsWhatsapp } from "react-icons/bs";
 import { useApi } from "../../context/api.context.jsx";
-import { Page } from "../dashboard/DashboardKit.jsx";
+import { Page } from "../../components/DashboardKit.jsx";
 import { FEE_METHODS, FormField, ScheduleLine, inputClass, monthLabel } from "./onlineKit.jsx";
 import PriceTag from "../../components/PriceTag.jsx";
 import { money, primaryButton, secondaryButton } from "./teachingKit.jsx";

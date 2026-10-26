@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Ban, CalendarClock, CalendarPlus, ExternalLink, Loader2, Pencil, Radio, RotateCcw, Trash2, Users, Video } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "./onlineKit.jsx";
 import { Modal, Notice, PageHeading, primaryButton, secondaryButton, whenText } from "./teachingKit.jsx";
 import { useT, verbatim } from "../../i18n/online.js";

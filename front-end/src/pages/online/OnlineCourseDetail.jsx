@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, CheckCircle2, Clock3, FileUp, GraduationCap, Languages, Loader2, Users, Wallet } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import TechRoadmap from "../../components/online/TechRoadmap.jsx";
+import TechRoadmap from "./components/TechRoadmap.jsx";
 import PriceTag from "../../components/PriceTag.jsx";
 import { AVAILABILITY, Badge, CATEGORY_TONES, FormField, STATUS, ScheduleLine, TEACHING_LANGUAGES, inputClass, priceLabel } from "./onlineKit.jsx";
 import { useT, quiet } from "../../i18n/online.js";

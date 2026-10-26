@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { BookOpen, CalendarCheck, ClipboardList, Loader2, Plus, UserCheck, Users, Wallet, BadgeDollarSign, GraduationCap, Receipt, PlaySquare, HandCoins, ShieldCheck, Film } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, Panel, StatCard, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, StatCard, EmptyState } from "../../components/DashboardKit.jsx";
 import { dateLabel } from "./onlineKit.jsx";
 import { METHOD_NAMES } from "../../utils/paymentMethods.js";
 import { useT, formatDate } from "../../i18n/online.js";

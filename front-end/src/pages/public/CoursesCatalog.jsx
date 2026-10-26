@@ -2,14 +2,14 @@ import { AdBanner } from "../../components/ads/ads.jsx";
 import { useState } from "react";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { Search, X, PackageOpen } from "lucide-react";
-import { courses, CATEGORIES, catalogStats } from "../Courses/courses.js";
+import { courses, CATEGORIES, catalogStats } from "../offline/courses.js";
 import CourseCard from "../../components/CourseCard.jsx";
 import PageHero from "../../components/PageHero.jsx";
 import { useProgress } from "../../context/progress.context.jsx";
 import ImageSlideshow from "../../components/ImageSlideshow.jsx";
 import { courseSlides } from "../../components/slideshowData.js";
-import TaglineBand from "../../components/TaglineBand.jsx";
-import CodeTyping from "../../components/animations/CodeTyping.jsx";
+import TaglineBand from "./components/TaglineBand.jsx";
+import CodeTyping from "./components/animations/CodeTyping.jsx";
 import { useT } from "../../i18n/online.js";
 
 const tabClass = ({ isActive }) =>

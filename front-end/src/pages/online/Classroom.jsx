@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, GraduationCap, Loader2, Lock, PlayCircle, Search, Trophy } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, CATEGORY_TONES, ScheduleLine, teacherNames } from "./onlineKit.jsx";
 import { PageHeading, Ring, primaryButton } from "./teachingKit.jsx";
 import { useT } from "../../i18n/online.js";

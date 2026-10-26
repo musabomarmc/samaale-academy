@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, dateLabel, inputClass } from "./onlineKit.jsx";
 import { Meter, Modal, Notice, PageHeading, primaryButton, videoThumb } from "./teachingKit.jsx";
 import LessonEditor from "./LessonEditor.jsx";

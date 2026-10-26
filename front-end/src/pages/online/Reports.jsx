@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { dateLabel, inputClass, rateTone } from "./onlineKit.jsx";
 import { PageHeading, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT, formatDate } from "../../i18n/online.js";

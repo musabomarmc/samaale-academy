@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BadgeDollarSign, Check, Download, Gift, HandCoins, Hourglass, Loader2, Receipt, Search, Wallet, X } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState, StatCard } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState, StatCard } from "../../components/DashboardKit.jsx";
 import { Badge, FEE_METHODS, FEE_STATUS, FormField, dateLabel, inputClass } from "./onlineKit.jsx";
 import { Modal, Notice, PageHeading, money, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { formatSomaliTime } from "../../utils/paymentSms.js";

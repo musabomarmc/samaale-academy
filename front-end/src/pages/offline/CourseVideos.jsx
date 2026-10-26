@@ -3,20 +3,20 @@ import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Clock, Film, Loader2, PlayCircle, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, dateLabel, inputClass } from "../online/onlineKit.jsx";
 import { Modal, Notice, PageHeading, fileSize, primaryButton, secondaryButton, uploadWithProgress } from "../online/teachingKit.jsx";
 import { iconFor } from "../../components/online/techIcons.js";
-import { courses as allCourses } from "../Courses/courses.js";
+import { courses as allCourses } from "./courses.js";
 import { useT } from "../../i18n/online.js";
 
 // The built-in courses' lessons are defined in the front-end; each course's file is loaded only when it is opened here.
 // Courses created in Offline → Courses come from the server.
 const LESSONS = {
-    reactjs: () => import("../Courses/React js Course/courseData.js").then((m) => m.ReactjsCourse),
-    "react-native": () => import("../Courses/React Native course/courseData.js").then((m) => m.reactNativeCourse),
-    nodejs: () => import("../Courses/Nodejs course/courseData.js").then((m) => m.nodejsCourse),
-    javascript: () => import("../Courses/JavaScript course/courseData.js").then((m) => m.javascriptCourse)
+    reactjs: () => import("./React js Course/courseData.js").then((m) => m.ReactjsCourse),
+    "react-native": () => import("./React Native course/courseData.js").then((m) => m.reactNativeCourse),
+    nodejs: () => import("./Nodejs course/courseData.js").then((m) => m.nodejsCourse),
+    javascript: () => import("./JavaScript course/courseData.js").then((m) => m.javascriptCourse)
 };
 
 // the built-in courses that have lessons (the others are coming soon)

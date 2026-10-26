@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Briefcase, FileCheck2, GraduationCap, Presentation, RefreshCw } from "lucide-react";
 import PageHero from "../../components/PageHero.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import TaglineBand from "../../components/TaglineBand.jsx";
-import NetworkAnimation from "../../components/animations/NetworkAnimation.jsx";
-import TechOrbit from "../../components/animations/TechOrbit.jsx";
+import TaglineBand from "./components/TaglineBand.jsx";
+import NetworkAnimation from "./components/animations/NetworkAnimation.jsx";
+import TechOrbit from "./components/animations/TechOrbit.jsx";
 import Reveal from "../../components/motion/Reveal.jsx";
-import { LEAD_INSTRUCTOR } from "../Courses/courses.js";
+import { LEAD_INSTRUCTOR } from "../offline/courses.js";
 import { useT, tr } from "../../i18n/online.js";
 
 /* ---------- Instructor photos ----------

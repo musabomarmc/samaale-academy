@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Award, BookOpen, Crown, Loader2, Mail, MapPin, Phone, Search, ShoppingBag, UserPlus, Users } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "../online/onlineKit.jsx";
 import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
 import { useT, verbatim, formatDate } from "../../i18n/online.js";

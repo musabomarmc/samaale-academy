@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Eye, ExternalLink, FileText, Loader2, Pencil, Plus, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { Page, Panel } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel } from "../../components/DashboardKit.jsx";
 import LegalSections from "../../components/legal/LegalSections.jsx";
 import { LEGAL_PAGES, formatDate } from "../../components/legal/legal.js";
 import { useT, rich } from "../../i18n/online.js";

@@ -186,7 +186,7 @@ html {
   [class*="animate-[bell"] { animation: none !important; }
 }
 
-/* Course roadmap (components/online/TechRoadmap.jsx): the lane lines flow along the road, the dotted
+/* Course roadmap (pages/online/components/TechRoadmap.jsx): the lane lines flow along the road, the dotted
    arcs drift, the arrows blink one after another, the stops pop in and the current stop's ring pulses */
 @keyframes roadmap-flow {
   to { stroke-dashoffset: -68; }

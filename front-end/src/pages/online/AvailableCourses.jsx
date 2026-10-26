@@ -5,7 +5,7 @@ import PageHero from "../../components/PageHero.jsx";
 import { useApi } from "../../context/api.context.jsx";
 import { CATEGORIES, LEVELS, inputClass, priceLabel } from "./onlineKit.jsx";
 import { useT, quiet } from "../../i18n/online.js";
-import OnlineCourseCard, { CourseCover } from "../../components/online/OnlineCourseCard.jsx";
+import OnlineCourseCard, { CourseCover } from "./components/OnlineCourseCard.jsx";
 
 const PRICES = [["", "Any price"], ["0", "Free"], ["25", "Up to $25 a month"], ["50", "Up to $50 a month"], ["100", "Up to $100 a month"]];
 const DURATIONS = [["", "Any length"], ["4", "Up to 4 weeks"], ["8", "Up to 8 weeks"], ["12", "Up to 12 weeks"]];

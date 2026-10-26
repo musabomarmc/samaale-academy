@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, BellRing, CalendarX2, CheckCircle2, ClipboardList, FileText, Loader2, MessageSquareWarning, Receipt, Search, ShieldAlert, ThumbsUp, Trash2 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "./onlineKit.jsx";
 import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT, verbatim, formatDate } from "../../i18n/online.js";

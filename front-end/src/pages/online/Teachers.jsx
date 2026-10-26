@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, CalendarCheck, GraduationCap, Loader2, Presentation, Search, Star, UserPlus, Users, Wallet } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass, rateTone } from "./onlineKit.jsx";
 import { Modal, Notice, PAY_STATUS, PageHeading, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT } from "../../i18n/online.js";

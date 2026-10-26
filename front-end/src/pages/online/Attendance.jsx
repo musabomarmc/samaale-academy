@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { CalendarCheck, Download, Loader2, Lock, Printer, Unlock } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, Panel, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass, rateTone } from "./onlineKit.jsx";
 import { useT } from "../../i18n/online.js";
 

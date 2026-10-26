@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles, Film, BookOpen, CalendarClock, Clock, Crown } from "lucide-react";
 import { useSubscription, timeLeft } from "../context/subscription.context.jsx";
-import { courses } from "../pages/Courses/courses.js";
+import { courses } from "../pages/offline/courses.js";
 import { formatDate } from "../utils/format.js";
 import { useT, rich } from "../i18n/online.js";
 import StartTrial from "./StartTrial.jsx";

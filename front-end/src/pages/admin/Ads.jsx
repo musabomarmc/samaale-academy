@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Eye, Loader2, Megaphone, MousePointerClick, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { Page, Panel, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, EmptyState } from "../../components/DashboardKit.jsx";
 import CourseImageField from "../../components/online/CourseImageField.jsx";
 import { LessonAdBreak } from "../../components/ads/ads.jsx";
 import { useT, verbatim } from "../../i18n/online.js";

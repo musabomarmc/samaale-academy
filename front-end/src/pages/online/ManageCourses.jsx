@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { BookOpen, Eye, ExternalLink, Loader2, Pencil, Plus, Trash2, Users, ClipboardList, Award, ShieldCheck } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { Page, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, EmptyState } from "../../components/DashboardKit.jsx";
 import { APPROVAL, AVAILABILITY, Badge, CATEGORY_TONES, ScheduleLine, priceLabel, teacherNames } from "./onlineKit.jsx";
 import { useT, quiet } from "../../i18n/online.js";
-import { CourseCover } from "../../components/online/OnlineCourseCard.jsx";
+import { CourseCover } from "./components/OnlineCourseCard.jsx";
 
 // Online → Courses: teachers start courses from the academy's catalog and send them for approval;
 // admins approve, publish, edit and delete them. With their statistics.

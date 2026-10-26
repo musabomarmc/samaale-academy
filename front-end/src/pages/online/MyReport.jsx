@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BadgeCheck, CalendarDays, FileText, Loader2, UserRound } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
-import { EmptyState, Page, Panel } from "../dashboard/DashboardKit.jsx";
+import { EmptyState, Page, Panel } from "../../components/DashboardKit.jsx";
 import { dateLabel, STATUS, FEE_STATUS } from "./onlineKit.jsx";
 import { useT } from "../../i18n/online.js";
 

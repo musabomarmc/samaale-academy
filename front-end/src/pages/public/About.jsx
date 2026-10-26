@@ -5,11 +5,11 @@ import {
     UserPlus, PlayCircle, Code2, MessagesSquare, Award, Wallet, Smartphone, BadgeCheck, Headset, Check
 } from "lucide-react";
 import PageHero from "../../components/PageHero.jsx";
-import { catalogStats } from "../Courses/courses.js";
+import { catalogStats } from "../offline/courses.js";
 import ImageSlideshow from "../../components/ImageSlideshow.jsx";
 import { aboutSlides } from "../../components/slideshowData.js";
-import TaglineBand from "../../components/TaglineBand.jsx";
-import OrbitAnimation from "../../components/animations/OrbitAnimation.jsx";
+import TaglineBand from "./components/TaglineBand.jsx";
+import OrbitAnimation from "./components/animations/OrbitAnimation.jsx";
 import Reveal from "../../components/motion/Reveal.jsx";
 import TrailFollower from "../../components/follower/TrailFollower.jsx";
 import CountUp from "../../components/motion/CountUp.jsx";

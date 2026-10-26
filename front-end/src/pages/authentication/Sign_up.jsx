@@ -6,8 +6,8 @@ import {
 } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import { AccentProvider, ACCENTS, Alert } from "../../components/auth/FormKit.jsx";
-import AuthLayout, { Highlights } from "../../components/auth/AuthLayout.jsx";
-import { catalogStats } from "../Courses/courses.js";
+import AuthLayout, { Highlights } from "./components/AuthLayout.jsx";
+import { catalogStats } from "../offline/courses.js";
 import StudentSignUp from "./signup/StudentSignUp.jsx";
 import AdminSignUp from "./signup/AdminSignUp.jsx";
 import { useT, tr } from "../../i18n/online.js";

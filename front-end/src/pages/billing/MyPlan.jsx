@@ -4,12 +4,12 @@ import { ArrowRight, Award, Clock, CreditCard, Loader2, Receipt, ShoppingBag, X 
 import { useApi } from "../../context/api.context.jsx";
 import { useSubscription } from "../../context/subscription.context.jsx";
 import PlanStatus from "../../components/PlanStatus.jsx";
-import { Page, Panel, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, EmptyState } from "../../components/DashboardKit.jsx";
 import { formatDate, formatPrice } from "../../utils/format.js";
 import { describePayment } from "../../utils/paymentSms.js";
 import { METHOD_NAMES } from "../../utils/paymentMethods.js";
 import { useT } from "../../i18n/online.js";
-import { courses } from "../Courses/courses.js";
+import { courses } from "../offline/courses.js";
 import CourseLogo from "../../components/CourseLogo.jsx";
 
 const STATUS = {

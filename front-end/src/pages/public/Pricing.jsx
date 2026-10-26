@@ -4,11 +4,11 @@ import { Check, X, Sparkles, Crown, Loader2, Smartphone, Send, ShieldCheck, Infi
 import PageHero from "../../components/PageHero.jsx";
 import { useApi } from "../../context/api.context.jsx";
 import { useSubscription, timeLeft } from "../../context/subscription.context.jsx";
-import TaglineBand from "../../components/TaglineBand.jsx";
-import GrowthAnimation from "../../components/animations/GrowthAnimation.jsx";
+import TaglineBand from "./components/TaglineBand.jsx";
+import GrowthAnimation from "./components/animations/GrowthAnimation.jsx";
 import Reveal from "../../components/motion/Reveal.jsx";
 import { useT, rich } from "../../i18n/online.js";
-import { availableCourses } from "../Courses/courses.js";
+import { availableCourses } from "../offline/courses.js";
 import CourseLogo from "../../components/CourseLogo.jsx";
 import StartTrial from "../../components/StartTrial.jsx";
 import PriceTag from "../../components/PriceTag.jsx";

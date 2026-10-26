@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Award, BadgeDollarSign, BookOpen, Film, GraduationCap, Loader2, PlusCircle, ShieldCheck, Sparkles, Upload, Users } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, Panel, StatCard, EmptyState } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, StatCard, EmptyState } from "../../components/DashboardKit.jsx";
 import { Badge, dateLabel } from "../online/onlineKit.jsx";
 import { PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
 import { money } from "./offlineKit.jsx";

@@ -51,7 +51,7 @@ export const COLORS = {
     tropical: "from-lime-400 via-emerald-500 to-cyan-500"
 };
 
-// the lesson player's theme for each card colour (see pages/Courses/shared/themes.js)
+// the lesson player's theme for each card colour (see pages/offline/shared/themes.js)
 export const THEME_FOR_COLOR = { blue: "react", purple: "reactNative", green: "nodejs", yellow: "javascript", orange: "javascript", teal: "nodejs" };
 
 export const money = (n) => `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;

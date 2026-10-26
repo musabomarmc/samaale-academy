@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Ban, CheckCircle2, Loader2, Mail, Pencil, Send, ShieldCheck } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import Avatar from "../../components/Avatar.jsx";
-import { Page, Panel, EmptyState, InfoRow } from "../dashboard/DashboardKit.jsx";
+import { Page, Panel, EmptyState, InfoRow } from "../../components/DashboardKit.jsx";
 import { Badge, FEE_STATUS, FormField, GROUPS, dateLabel, inputClass, rateTone } from "./onlineKit.jsx";
 import { useT } from "../../i18n/online.js";
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2, Printer, Lock } from "lucide-react";
 import { useSubscription } from "../../context/subscription.context.jsx";
-import { courses } from "../Courses/courses.js";
+import { courses } from "../offline/courses.js";
 import Template from "../../../public/brand/certificate-template.jpg";
 import { useT } from "../../i18n/online.js";
 

@@ -520,6 +520,10 @@ export const complete_lesson = async (req, res) => {
         const lesson = await studentLesson(req);
         if (!lesson) return res.status(404).json({ success: false, message: "Lesson not found" });
         const done = req.body.done !== false;
+        // only a lesson the student actually opened (open_lesson) can be marked watched
+        if (done && !await lessonProgressTable.exists({ ...progressFilter(lesson, req), firstOpenedAt: { $ne: null } })) {
+            return res.status(403).json({ success: false, code: "LESSON_NOT_OPENED", message: "Open the lesson first" });
+        }
         await lessonProgressTable.updateOne(progressFilter(lesson, req), { $set: { completedAt: done ? new Date() : null }, $setOnInsert: { course: lesson.course } }, { upsert: true });
         return res.json({ success: true, message: done ? "Lesson marked as completed" : "Lesson marked as not completed" });
     } catch (error) {

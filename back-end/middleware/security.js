@@ -94,7 +94,8 @@ const clean = (value, depth = 0) => {
     if (Array.isArray(value)) return value.map((v) => clean(v, depth + 1));
     if (!value || typeof value !== "object" || depth > 20) return value;
     for (const key of Object.keys(value)) {
-        if (key.startsWith("$") || key.includes(".")) delete value[key];
+        // also never "__proto__" / "constructor" / "prototype", which could reach an object's prototype
+        if (key.startsWith("$") || key.includes(".") || key === "__proto__" || key === "constructor" || key === "prototype") delete value[key];
         else value[key] = clean(value[key], depth + 1);
     }
     return value;

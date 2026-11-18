@@ -15,6 +15,7 @@ import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError
 import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime, receivedAmount } from "../utils/payments.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { approvedVideo } from "./courseVideos.controller.js";
+import { recordLessonOpened } from "./progress.controller.js";
 import { staffCourse, countRealLessons } from "../utils/selfPacedCourses.js";
 import {
     plans, planById, paymentMethods, paymentMethodName, PAYMENT_ACCOUNT_NAME, COURSE_LESSONS, COURSE_NAMES, coursePrices, todayKey, nextResetAt
@@ -361,7 +362,11 @@ export const add_trial_course = async (req, res) => {
 // When the lesson may be opened, `video` is the address of its admin-approved uploaded video (or null).
 export const check_access = async (req, res) => {
     const { course, lessonId } = req.body;
-    const allow = async (extra = {}) => res.json({ success: true, allowed: true, video: await approvedVideo(course, lessonId), ...extra });
+    // An allowed lesson is recorded as opened: only then can it later be marked done (progress.controller.js)
+    const allow = async (extra = {}) => {
+        await recordLessonOpened(req.user.id, course, lessonId);
+        return res.json({ success: true, allowed: true, video: await approvedVideo(course, lessonId), ...extra });
+    };
     if (!LESSON_ID_RE.test(lessonId || "")) return res.status(400).json({ success: false, message: "Unknown course or lesson" });
     if (!COURSE_IDS.includes(course)) {
         // teachers and admins can preview a created course (and its videos) before it is published

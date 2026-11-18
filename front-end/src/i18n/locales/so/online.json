@@ -4912,5 +4912,7 @@
     "This salary is already paid. A changed amount or status, or deleting it, needs a reason (saved in the audit trail).": "Mushaharkan horay ayaa loo bixiyay. Beddelidda lacagta ama xaaladda, ama tirtiriddiisa, waxay u baahan tahay sabab (waxaa lagu kaydinayaa diiwaanka hubinta).",
     "Balance due": "Haraaga lagu leeyahay",
     "In credit": "Lacag ayuu ku leeyahay",
-    "Settled": "Waa la dhammeeyay"
+    "Settled": "Waa la dhammeeyay",
+    "ADM-XXXX-XXXX-XXXX-XXXX": "ADM-XXXX-XXXX-XXXX-XXXX",
+    "Open the lesson first": "Marka hore fur casharka"
 }

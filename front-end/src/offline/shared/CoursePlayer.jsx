@@ -134,14 +134,22 @@ const CoursePlayer = ({ course }) => {
     const adBreak = adsEnabled && Boolean(videoSrc) && adClosedFor !== activeLesson.id;
     const presentationLink = LessonComponent && course.presentation !== false ? `${course.basePath}/presentation/${activeLesson.slug}` : null;
 
-    const markCompleted = (lessonId) => {
-        if (courseId && !completedLessons.has(lessonId)) markComplete(courseId, lessonId);
+    // The server decides when a lesson may be marked done (opened through the plan check, enough time spent);
+    // its reason is shown under the button for a few seconds
+    const [completionNote, setCompletionNote] = useState(null);
+    const explain = (res) => {
+        if (!res || res.success || !res.message) return;
+        setCompletionNote({ lessonId: activeLesson.id, text: res.message });
+        window.setTimeout(() => setCompletionNote((note) => (note?.text === res.message ? null : note)), 6000);
+    };
+    const markCompleted = (lessonId, { quiet = false } = {}) => {
+        if (courseId && !completedLessons.has(lessonId)) markComplete(courseId, lessonId).then((res) => !quiet && explain(res));
     };
 
     const toggleCompleted = () => {
         if (!courseId) return;
         if (isCompleted) unmarkComplete(courseId, activeLesson.id);
-        else markComplete(courseId, activeLesson.id);
+        else markComplete(courseId, activeLesson.id).then(explain);
     };
 
     const selectLesson = (lesson) => {
@@ -191,7 +199,7 @@ const CoursePlayer = ({ course }) => {
 
     const goToNext = () => {
         if (!nextLesson) return;
-        markCompleted(activeLesson.id);
+        markCompleted(activeLesson.id, { quiet: true });
         selectLesson(nextLesson);
     };
 
@@ -291,6 +299,9 @@ const CoursePlayer = ({ course }) => {
                             {isCompleted ? <CheckCircle2 size={17} /> : <Circle size={17} />}
                             {isCompleted ? t("Completed") : t("Mark as complete")}
                         </button>
+                        {completionNote?.lessonId === activeLesson.id && !isCompleted && (
+                            <p role="status" className="w-full text-xs font-medium text-amber-700 dark:text-amber-300 sm:text-right">{t(completionNote.text)}</p>
+                        )}
                     </section>
 
                     {/* Plans decide which lessons a student may open */}

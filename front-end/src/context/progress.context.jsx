@@ -65,7 +65,8 @@ export const ProgressProvider = ({ children }) => {
         loaded,
         records: current,
         progressFor,
-        markComplete: (courseId, lessonId) => call(`/api/progress/${courseId}/lessons/${lessonId}`, "POST").then(save),
+        // the server's answer is returned: a lesson opened only a moment ago is refused (TOO_SOON, with secondsLeft)
+        markComplete: (courseId, lessonId) => call(`/api/progress/${courseId}/lessons/${lessonId}`, "POST").then((res) => { save(res); return res; }),
         unmarkComplete: (courseId, lessonId) => call(`/api/progress/${courseId}/lessons/${lessonId}`, "DELETE").then(save),
         setLastLesson: (courseId, lessonId) => call(`/api/progress/${courseId}/last`, "PUT", { lessonId }).then(save)
     };

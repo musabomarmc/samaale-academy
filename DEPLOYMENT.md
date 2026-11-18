@@ -132,6 +132,35 @@ Set `TRUST_PROXY=1` in `.env` and run `pm2 restart samaale`.
 - [ ] Compress the large lesson videos so students on mobile data can watch them, e.g.
       `ffmpeg -i in.mp4 -vf scale=-2:720 -c:v libx264 -crf 28 -preset slow -c:a aac -b:a 96k out.mp4`
 
+### Security checklist
+
+The application protects itself (sign-in limits, 2-step sign-in for admins, roles checked on the server, uploads
+checked byte by byte, CSRF and security headers), but the server around it must be locked too:
+
+- [ ] **Firewall:** only SSH (22), HTTP (80), HTTPS (443) and the live-class ports (40000–40499) are open:
+      `sudo ufw default deny incoming && sudo ufw allow 22,80,443/tcp && sudo ufw allow 40000:40499/tcp && sudo ufw allow 40000:40499/udp && sudo ufw enable`.
+      Port **27017 (MongoDB) and 4000 (the Node server) must never be open to the internet.**
+- [ ] **MongoDB on the same server:** in `/etc/mongod.conf` keep `net.bindIp: 127.0.0.1` and set
+      `security.authorization: enabled`; create a user with `readWrite` on `samaale-academy` only and put it in
+      `MONGODB_URI=mongodb://USER:PASSWORD@127.0.0.1:27017/samaale-academy`. With **Atlas**, allow only the server's IP
+      address under Network Access (never `0.0.0.0/0`).
+- [ ] **HTTPS:** a certificate on nginx (Let's Encrypt `certbot --nginx`), then `TRUST_PROXY=1` and `FORCE_HTTPS=true`.
+- [ ] **Secrets:** `JWT_SECRET` is a new random value made on the server (`openssl rand -hex 48`), different from any
+      computer used for development; `.env` is readable only by the user that runs the app (`chmod 600 .env`).
+- [ ] **SSH:** sign in with a key, `PasswordAuthentication no` in `/etc/ssh/sshd_config`.
+- [ ] **nginx limits:** `client_body_timeout 60s;` and `limit_conn` per address, so slow uploads cannot tie the server up.
+- [ ] **Updates:** `sudo unattended-upgrades` for Ubuntu; `npm audit` before each deploy.
+- [ ] **Accounts:** the super admin uses a strong password and its own email inbox; remove test accounts.
+- [ ] **Virus scanner:** `sudo apt install clamav-daemon && sudo systemctl enable --now clamav-daemon clamav-freshclam`;
+      in `/etc/clamav/clamd.conf` set `StreamMaxLength 200M`; in `.env` set `CLAMAV_SOCKET=/var/run/clamav/clamd.ctl`.
+      Every uploaded document, picture and lesson file is then scanned; an infected file is refused. Without a scanner,
+      programs, archives and old Office files (.doc/.xls/.ppt) are refused.
+- [ ] **Run the check:** `sudo bash deploy/security-check.sh https://your-domain` — read-only; every line must be PASS
+      (fix each FAIL; read each WARN).
+- [ ] **Restore drill (once, then every few months):** restore the newest backup into a scratch database and count users:
+      `mongorestore --uri "$MONGODB_URI" --gzip --archive=/var/backups/samaale/<newest>.gz --nsFrom="samaale-academy.*" --nsTo="samaale-restore-test.*"`,
+      then `mongosh "$MONGODB_URI" --eval 'db.getSiblingDB("samaale-restore-test").users.countDocuments()'`, then drop `samaale-restore-test`.
+
 ## 6. Backups and monitoring — one command
 
 Fill these in `.env` first (all optional except the webhook, which is strongly recommended):

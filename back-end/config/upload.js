@@ -4,10 +4,12 @@ import fs from "fs";
 import crypto from "crypto";
 import { pipeline } from "stream/promises";
 import { fileURLToPath } from "url";
+import { uploadProblem, RISKY_EXTENSIONS } from "../utils/virusScan.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const UPLOAD_ROOT = path.join(here, "..", "uploads");
+// back-end/uploads by default; UPLOAD_DIR moves it (the tests use a throwaway folder, so they never touch real files)
+export const UPLOAD_ROOT = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : path.join(here, "..", "uploads");
 // Profile photos are public; documents (IDs, CVs, certificates) are only served to admins
 export const AVATAR_DIR = path.join(UPLOAD_ROOT, "avatars");
 export const DOCUMENT_DIR = path.join(UPLOAD_ROOT, "documents");
@@ -59,6 +61,43 @@ const upload = multer({
     }
 });
 
+// ---------- is the file really what it says? ----------
+// Browsers send the type the visitor's computer guesses from the file name, so a page or a program renamed to
+// "photo.png" arrives as image/png. The first bytes of every real JPEG, PNG, WebP, PDF and Office file are fixed
+// ("magic numbers"): a file whose bytes do not match is refused before anything else is done with it.
+const PDF_SIGNATURE = Buffer.from("%PDF-");
+const SIGNATURES = {
+    "image/jpeg": (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    "image/png": (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    "image/webp": (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+    "image/gif": (b) => /^GIF8[79]a/.test(b.subarray(0, 6).toString("latin1")),
+    // the PDF header may follow a few bytes of junk (allowed by the PDF standard), within the first 1 KB
+    "application/pdf": (b) => b.indexOf(PDF_SIGNATURE) !== -1,
+    // Word / Excel / PowerPoint (docx, xlsx, pptx) are ZIP archives
+    zip: (b) => b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])),
+    // MP4: a box whose type is "ftyp" right at the start; WebM: the EBML header
+    "video/mp4": (b) => b.subarray(4, 8).toString("latin1") === "ftyp",
+    "video/webm": (b) => b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+};
+const OFFICE_ZIP = new Set([".docx", ".xlsx", ".pptx"]);
+const firstBytes = async (file) => {
+    const handle = await fs.promises.open(file, "r");
+    try {
+        const buffer = Buffer.alloc(1024);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        return buffer.subarray(0, bytesRead);
+    } finally {
+        await handle.close();
+    }
+};
+/** true when the saved file's first bytes match its type (types with no fixed signature always pass) */
+export const contentMatches = async (filePath, mimeType, ext = "") => {
+    const check = OFFICE_ZIP.has(ext) ? SIGNATURES.zip : SIGNATURES[String(mimeType).split(";")[0]];
+    return check ? check(await firstBytes(filePath)) : true;
+};
+const KIND_WORD = { "image/jpeg": "picture", "image/png": "picture", "image/webp": "picture", "image/gif": "picture", "application/pdf": "PDF" };
+const notReal = (label, mimeType) => `${label} does not look like a real ${KIND_WORD[mimeType] || "file of this type"}. Choose the original file and try again.`;
+
 export const removeUploadedFiles = (files = {}) => {
     for (const list of Object.values(files)) {
         for (const file of list) fs.promises.unlink(file.path).catch(() => {});
@@ -69,7 +108,7 @@ export const removeUploadedFiles = (files = {}) => {
 export const signupUpload = (req, res, next) => {
     const fields = Object.entries(FILE_RULES).map(([name, rule]) => ({ name, maxCount: rule.maxCount }));
 
-    upload.fields(fields)(req, res, (error) => {
+    upload.fields(fields)(req, res, async (error) => {
         if (error) {
             removeUploadedFiles(req.files);
             return res.status(400).json({
@@ -87,6 +126,24 @@ export const signupUpload = (req, res, next) => {
                     message: `${rule.label} must be ${rule.maxMB}MB or smaller`
                 });
             }
+        }
+        try {
+            for (const [field, list] of Object.entries(req.files || {})) {
+                for (const file of list) {
+                    if (!await contentMatches(file.path, file.mimetype)) {
+                        removeUploadedFiles(req.files);
+                        return res.status(400).json({ success: false, message: notReal(FILE_RULES[field].label, file.mimetype) });
+                    }
+                    const problem = await uploadProblem({ path: file.path, size: file.size, ext: path.extname(file.filename), label: FILE_RULES[field].label }, { contentChecked: true });
+                    if (problem) {
+                        removeUploadedFiles(req.files);
+                        return res.status(400).json({ success: false, message: problem });
+                    }
+                }
+            }
+        } catch (failure) {
+            removeUploadedFiles(req.files);
+            return next(failure);
         }
         next();
     });
@@ -114,13 +171,19 @@ const courseImageMulter = multer({
 // One picture in the "image" field, up to 6MB. Sets req.courseImage = filename.
 export const courseImageUpload = (req, res, next) => {
     courseImageMulter.single("image")(req, res, (error) => {
+        // (the content check below answers asynchronously)
         if (error) {
             if (req.file) fs.promises.unlink(req.file.path).catch(() => {});
             return res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Pictures must be 6MB or smaller" : error.message });
         }
         if (!req.file) return res.status(400).json({ success: false, message: "Choose a picture to upload" });
-        req.courseImage = req.file.filename;
-        next();
+        (async () => {
+            const problem = !await contentMatches(req.file.path, req.file.mimetype) ? notReal("The picture", req.file.mimetype)
+                : await uploadProblem({ path: req.file.path, size: req.file.size, ext: path.extname(req.file.filename), label: "The picture" }, { contentChecked: true });
+            if (!problem) { req.courseImage = req.file.filename; return next(); }
+            fs.promises.unlink(req.file.path).catch(() => {});
+            return res.status(400).json({ success: false, message: problem });
+        })().catch(next);
     });
 };
 
@@ -168,12 +231,20 @@ export const videoUpload = (folder) => (req, res, next) => {
             return res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? `Videos must be ${VIDEO_LIMIT_MB >= 1024 ? (VIDEO_LIMIT_MB / 1024) + " GB" : VIDEO_LIMIT_MB + " MB"} or smaller` : error.message });
         }
         if (!req.file) return res.status(400).json({ success: false, message: "Choose a video to upload" });
+        // a real MP4 / WebM only (videos are too large for the virus scanner; a video file cannot run as a program)
+        contentMatches(req.file.path, videoMime(req.file)).then((ok) => {
+            if (ok) return keep();
+            fs.promises.unlink(req.file.path).catch(() => {});
+            return res.status(400).json({ success: false, message: "This file does not look like a real MP4 or WebM video. Choose the original video file." });
+        }, next);
+    });
+    const keep = () => {
         req.videoFile = {
             filename: req.file.filename, originalName: req.file.originalname.slice(0, 200), mimeType: videoMime(req.file), size: req.file.size,
             url: folder === "online" ? `/api/online/files/${req.file.filename}` : `/api/course-videos/video/${req.file.filename}`
         };
         next();
-    });
+    };
 };
 
 // Every file type a lesson material may be, by extension (browsers often send Office, design and installer files as
@@ -260,6 +331,16 @@ export const lessonUpload = (req, res, next) => {
         if (!req.file) return res.status(400).json({ success: false, message: "Choose a file to upload" });
         try {
             const type = materialType(req.file.originalname);
+            if (!await contentMatches(req.file.path, type.mime, type.ext)) {
+                fs.promises.unlink(req.file.path).catch(() => {});
+                return res.status(400).json({ success: false, message: notReal(`"${req.file.originalname.slice(0, 80)}"`, type.mime) });
+            }
+            const problem = await uploadProblem({ path: req.file.path, size: req.file.size, ext: type.ext, label: `"${req.file.originalname.slice(0, 80)}"` },
+                { contentChecked: ["image", "document"].includes(type.kind) && !RISKY_EXTENSIONS.has(type.ext) });
+            if (problem) {
+                fs.promises.unlink(req.file.path).catch(() => {});
+                return res.status(400).json({ success: false, message: problem });
+            }
             req.lessonFile = {
                 filename: req.file.filename, originalName: req.file.originalname.slice(0, 200), mimeType: type.mime, size: req.file.size,
                 kind: type.kind, sha256: await sha256Of(req.file.path)

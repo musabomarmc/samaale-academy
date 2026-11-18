@@ -5,11 +5,14 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { startApp } from "./helpers.js";
+import { startClamdMock } from "./clamdMock.js";
 
-let app, admin, teacher, teacherUser, student, storage;
+let app, admin, teacher, teacherUser, student, storage, clamd;
 before(async () => {
     storage = fs.mkdtempSync(path.join(os.tmpdir(), "samaale-materials-"));
-    app = await startApp("course-materials", { VIDEO_STORAGE_DIR: storage });
+    // installers are only accepted with a virus scanner (a stand-in for ClamAV here)
+    clamd = await startClamdMock();
+    app = await startApp("course-materials", { VIDEO_STORAGE_DIR: storage, CLAMAV_HOST: "127.0.0.1", CLAMAV_PORT: String(clamd.port) });
     admin = await app.signInAdmin((await app.createUser({ role: "admin", accessLevel: "elevated" })).email);
     teacherUser = await app.createUser({ role: "teacher", program: "offline" });
     teacher = await app.signIn(teacherUser.email);
@@ -17,6 +20,7 @@ before(async () => {
 });
 after(async () => {
     await app?.stop();
+    await clamd?.close();
     fs.rmSync(storage, { recursive: true, force: true });
 });
 

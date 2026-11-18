@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BellRing, CalendarX2, CheckCircle2, ClipboardList, FileText, Loader2, MessageSquareWarning, Receipt, Search, ShieldAlert, ThumbsUp, Trash2 } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarX2, CheckCircle2, ClipboardList, FileText, Loader2, MessageSquareWarning, Receipt, Search, ShieldAlert, ThumbsUp, Trash2, Send, FolderOpen } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "./onlineKit.jsx";
-import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "./teachingKit.jsx";
+import { Modal, Notice, PageHeading, primaryButton, secondaryButton, modalActions } from "./teachingKit.jsx";
 import { useT, verbatim, formatDate } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 // ---------- shared ----------
 
@@ -105,7 +106,7 @@ const NoteDialog = ({ target, onClose, onDone }) => {
     };
 
     return (
-        <Modal title={t("Write to {{name}}", { name: target.name })} onClose={onClose}>
+        <Modal title={t("Write to {{name}}", { name: target.name })} Icon={Send} onClose={onClose}>
             <form onSubmit={send} className="space-y-4">
                 <fieldset>
                     <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">{t("What is this?")}</legend>
@@ -122,7 +123,7 @@ const NoteDialog = ({ target, onClose, onDone }) => {
                     <textarea required rows={5} minLength={5} maxLength={1500} value={body} onChange={(e) => setBody(e.target.value)} className={inputClass} autoFocus />
                 </FormField>
                 {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{t(error)}</p>}
-                <div className="flex justify-end gap-2">
+                <div className={modalActions}>
                     <button type="button" onClick={onClose} className={secondaryButton}>{t("Cancel")}</button>
                     <button type="submit" disabled={busy} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {kind === "note" ? t("Save note") : t("Send")}</button>
                 </div>
@@ -175,13 +176,13 @@ const FileDialog = ({ target, onClose }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [target.subject]);
     const remove = async (n) => {
-        if (!window.confirm(t("Delete this note?"))) return;
+        if (!await confirmDialog(t("Delete this note?"))) return;
         const res = await OnlineRequest(`/accountability/notes/${n._id}`, { method: "DELETE" });
         if (res.success) setNotes((list) => list.filter((x) => x._id !== n._id));
     };
     return (
-        <Modal title={t("{{name}}'s file", { name: target.name })} onClose={onClose} wide>
-            {notes ? <NoteList notes={notes} onDelete={user.role === "admin" ? remove : null} /> : <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>}
+        <Modal title={t("{{name}}'s file", { name: target.name })} Icon={FolderOpen} onClose={onClose} wide>
+            {notes ? <NoteList notes={notes} onDelete={user.role === "admin" ? remove : null} /> : <div className="flex justify-center py-6 sm:py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>}
         </Modal>
     );
 };
@@ -231,7 +232,7 @@ const StudentsView = () => {
                 {data && <Summary summary={data.summary} level={level} onLevel={setLevel} />}
             </div>
 
-            {!result ? <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : !rows.length ? (
+            {!result ? <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : !rows.length ? (
                 <div className="rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={ClipboardList} title={t("No students to show")} text={t("Students appear here once their course has started.")} />
                 </div>
@@ -325,7 +326,7 @@ const TeachersView = () => {
         <div className="space-y-5">
             <Notice message={message} />
             {data && <Summary summary={data.summary} level={level} onLevel={setLevel} />}
-            {!result ? <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : !rows.length ? (
+            {!result ? <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : !rows.length ? (
                 <div className="rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={ClipboardList} title={t("No teachers to show")} text={t("Online teachers appear here with their scorecards.")} />
                 </div>
@@ -389,7 +390,7 @@ const MineView = () => {
         if (res.success) load();
     };
 
-    if (!result) return <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
+    if (!result) return <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
     if (!result.success) return <Notice message={{ ok: false, text: result.message }} />;
     const { data } = result;
     const unread = data.notes.filter((n) => n.kind === "warning" && !n.acknowledgedAt).length;

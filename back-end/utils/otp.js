@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import otpTable from "../models/otp.model.js";
-import transporter from "../config/email.js";
+import transporter, { emailConfigured } from "../config/email.js";
 import userTable from "../models/auth.model.js";
 import { requestLanguage } from "./i18n.js";
 
@@ -49,6 +49,16 @@ export const issueOtp = async (email, purpose) => {
         { codeHash: hash(code), attempts: 0, lastSentAt: now, expiresAt: new Date(now.getTime() + OTP_TTL) },
         { upsert: true }
     );
+
+    if (!emailConfigured()) {
+        // Development without an email account: show the code in the server console so sign-up and sign-in can
+        // be tested. In production the server does not start without email settings (config/env.js).
+        if (process.env.NODE_ENV !== "production") {
+            console.warn(`[dev] Email is not set up; ${purpose} code for ${email}: ${code}`);
+            return;
+        }
+        throw new Error("Email is not configured");
+    }
 
     await transporter.sendMail({
         from: process.env.EMAIL,

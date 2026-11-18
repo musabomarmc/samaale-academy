@@ -71,7 +71,7 @@ const AdminSignUp = ({ config, onDone }) => {
                     governmentIdNumber: !filled(v.governmentIdNumber) && t("Government ID number is required"),
                     requestedAccessLevel: !v.requestedAccessLevel && t("Choose an access level")
                 }),
-                ...passwordErrors(v, config.passwordMin.admin, false)
+                ...passwordErrors(v, config.passwordMin.admin)
             }),
             render: () => (
                 <>
@@ -81,7 +81,7 @@ const AdminSignUp = ({ config, onDone }) => {
                         hint={domain ? t("Must end with @{{domain}}", { domain }) : undefined} {...field("email")} />
                     <div className="grid sm:grid-cols-2 gap-4">
                         <PasswordField label={t("Password")} required autoComplete="new-password"
-                            hint={t("At least {{admin}} characters", { admin: config.passwordMin.admin })} {...field("password")} />
+                            hint={t("At least {{min}} characters, with a letter and a number", { min: config.passwordMin.admin })} {...field("password")} />
                         <PasswordField label={t("Confirm password")} required autoComplete="new-password" {...field("confirmPassword")} />
                         <TextField label={t("Phone number")} type="tel" {...field("phone")} />
                         <SelectField label={t("Team")} required options={config.adminOffices} {...field("office")} />

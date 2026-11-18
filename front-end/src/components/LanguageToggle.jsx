@@ -17,7 +17,7 @@ const LanguageToggle = ({ className = "inline-flex" }) => {
 
     return (
         <div role="group" aria-label={t("Language / Luqadda")} className={`items-center rounded-xl bg-gray-100 p-0.5 dark:bg-gray-800 ${className}`}>
-            <Languages className="mx-1.5 hidden h-4 w-4 text-gray-400 sm:block" aria-hidden />
+            <Languages className="mx-1.5 hidden h-4 w-4 text-gray-400 2xl:block" aria-hidden />
             {OPTIONS.map(({ code, short, name }) => (
                 <button key={code} type="button" lang={code} onClick={() => chooseLanguage(code)} aria-pressed={current === code} title={name}
                     className={`rounded-lg px-2 py-1 text-xs font-bold tracking-wide transition ${current === code ? "bg-white text-blue-700 shadow-sm dark:bg-gray-950 dark:text-blue-300" : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"}`}>

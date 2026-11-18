@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import {
-    sign_up, sign_in, sign_out, update_account, delete_account, forgot_password, verify_code, reset_password,
+    sign_up, sign_in, sign_out, update_account, delete_account, forgot_password, check_reset_token, reset_password,
     auth_config, send_signup_otp, verify_signup_otp, verify_invite, send_login_otp, verify_two_factor, resend_two_factor,
     me, change_password, update_avatar, list_sessions, remove_session, remove_other_sessions
 } from "../controllers/auth.controller.js"
@@ -15,7 +15,7 @@ router.use((req, res, next) => {
     req.body ??= {};
     next();
 });
-router.use(textFields("email", "identifier", "username", "role", "code", "otp", "password", "currentPassword", "newPassword", "twoFactorToken", "inviteCode"));
+router.use(textFields("email", "identifier", "username", "role", "code", "otp", "password", "confirmPassword", "currentPassword", "newPassword", "twoFactorToken", "inviteCode", "token"));
 
 // Limits on repeated attempts (password guessing, sending many codes, guessing invitation codes)
 const sendCode = rateLimit("send-code", { max: 5, windowMinutes: 15 });
@@ -46,14 +46,17 @@ router.get("/sessions", verifyToken, list_sessions)
 router.delete("/sessions", verifyToken, remove_other_sessions)
 router.delete("/sessions/:id", verifyToken, remove_session)
 router.patch("/update_account/:id", verifyToken, isAccountOwner, update_account)
-router.patch("/password", verifyToken, change_password)
+router.patch("/password", verifyToken, rateLimit("change-password", { max: 10, windowMinutes: 15, key: byAddress }), change_password)
 router.post("/avatar", verifyToken, signupUpload, update_avatar)
-router.delete("/delete_account/:id", verifyToken, isAccountOwner, delete_account)
+router.delete("/delete_account/:id", verifyToken, isAccountOwner, rateLimit("delete-account", { max: 10, windowMinutes: 15, key: byAddress }), delete_account)
 
-router.post("/forgot-password", sendCode, forgot_password);
-
-router.post("/verify-code", checkCode, verify_code);
-
-router.post("/reset-password", checkCode, reset_password);
+// Forgot password: an emailed one-time link (see the controller). Limited per address + email, and per address.
+router.post("/forgot-password", [
+    rateLimit("forgot-password", { max: 5, windowMinutes: 15 }),
+    rateLimit("forgot-password-address", { max: 20, windowMinutes: 60, key: byAddress })
+], forgot_password);
+const resetLimit = rateLimit("reset-password", { max: 20, windowMinutes: 15, key: byAddress });
+router.post("/reset-password/check", resetLimit, check_reset_token);
+router.post("/reset-password", resetLimit, reset_password);
 
 export default router;

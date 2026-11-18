@@ -92,7 +92,7 @@ export const EmptyState = ({ Icon, title, text, action }) => {
     const t = useT();
 
     return (
-        <div className="text-center py-12 px-4">
+        <div className="text-center py-8 sm:py-12 px-4">
             <Icon className="h-10 w-10 mx-auto text-gray-300 dark:text-gray-700" />
             <p className="mt-3 font-semibold text-gray-900 dark:text-white">{t(title)}</p>
             {text && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t(text)}</p>}

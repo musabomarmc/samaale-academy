@@ -5,12 +5,14 @@ import { Page, Panel, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, dateLabel } from "./onlineKit.jsx";
 import { PAYOUT_METHODS, PAY_STATUS, PageHeading, money, monthLabel } from "./teachingKit.jsx";
 import { useT } from "../i18n/online.js";
+import { usePayLine } from "./components/CoursePay.jsx";
 
 // Online → My payments (teachers): salary and payment history
 const MyPayments = () => {
     const t = useT();
     const { OnlineRequest } = useApi();
     const [data, setData] = useState(null);
+    const payLine = usePayLine();
 
     useEffect(() => {
         let cancelled = false;
@@ -49,6 +51,24 @@ const MyPayments = () => {
                     </div>
                 ))}
             </div>
+
+            {data.pay?.courses.length > 0 && (
+                <Panel title={t("How you are paid · {{month}}", { month: monthLabel(data.month) })}>
+                    <ul className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
+                        <li className="flex justify-between gap-3 py-2.5"><span className="text-gray-700 dark:text-gray-200">{t("Monthly salary")}</span><span className="font-bold text-gray-900 dark:text-white">{money(data.pay.salary)}</span></li>
+                        {data.pay.courses.map((line) => (
+                            <li key={line.course} className="flex justify-between gap-3 py-2.5">
+                                <span className="min-w-0">
+                                    <span className="block truncate font-medium text-gray-900 dark:text-white">{line.title}</span>
+                                    <span className="block text-xs text-gray-500 dark:text-gray-400">{payLine(line)}</span>
+                                </span>
+                                <span className="font-bold text-gray-900 dark:text-white">{line.type === "salary" ? "—" : money(line.earned)}</span>
+                            </li>
+                        ))}
+                        <li className="flex justify-between gap-3 pt-3 text-base font-extrabold text-gray-900 dark:text-white"><span>{t("So far this month")}</span><span>{money(data.pay.total)}</span></li>
+                    </ul>
+                </Panel>
+            )}
 
             <Panel title={t("Payment history")}>
                 {!data.records.length ? <EmptyState Icon={WalletCards} title={t("No payments yet")} text={t("Each month's salary appears here once it is recorded.")} /> : (

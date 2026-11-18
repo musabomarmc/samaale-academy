@@ -1,13 +1,11 @@
-import jwt from "jsonwebtoken";
 import contactTable from "../models/contact.model.js";
 import transporter from "../config/email.js";
 import { serverError } from "../utils/http.js";
+import { signedInAccount } from "../middleware/auth.middleware.js";
+import { loadContactPage, saveContactPage, readContactPage, publicContactPage } from "../utils/contactPage.js";
 
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const MAX_PER_HOUR = 5;
-
-const readCookie = (req, name) =>
-    req.headers.cookie?.split(";").map((c) => c.trim().split("=")).find(([key]) => key === name)?.[1];
 
 // POST /api/contact  { email, subject, message }
 export const send_message = async (req, res) => {
@@ -26,11 +24,8 @@ export const send_message = async (req, res) => {
         }
 
         // Link the message to the account when the sender is signed in
-        let userId = null;
-        try {
-            const token = readCookie(req, "access_token");
-            if (token) userId = jwt.verify(decodeURIComponent(token), process.env.JWT_SECRET).id;
-        } catch { /* signed out or expired session: send anonymously */ }
+        // (a signed-out, expired or revoked session sends anonymously)
+        const userId = (await signedInAccount(req))?.id ?? null;
 
         await contactTable.create({ email, subject, message, user: userId, ip: req.ip });
 
@@ -68,6 +63,39 @@ export const mark_message = async (req, res) => {
         const message = await contactTable.findByIdAndUpdate(req.params.id, { read: req.body.read !== false }, { returnDocument: "after" });
         if (!message) return res.status(404).json({ success: false, message: "Message not found" });
         return res.json({ success: true, data: message });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// ---------- the Contact page (/contact) ----------
+
+// GET /api/public/contact — what the Contact page shows (only the parts that are switched on)
+export const contact_page = async (req, res) => {
+    try {
+        return res.json({ success: true, data: publicContactPage(await loadContactPage()) });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// GET /api/admin/contact-page — everything, for the admin editor
+export const get_contact_page = async (req, res) => {
+    try {
+        const page = await loadContactPage();
+        return res.json({ success: true, data: page, preview: publicContactPage(page) });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// PUT /api/admin/contact-page
+export const update_contact_page = async (req, res) => {
+    const { value, error } = readContactPage(req.body);
+    if (error) return res.status(400).json({ success: false, message: error });
+    try {
+        const page = await saveContactPage(value, req.account._id);
+        return res.json({ success: true, message: "Contact page saved", data: page, preview: publicContactPage(page) });
     } catch (error) {
         return serverError(res, error);
     }

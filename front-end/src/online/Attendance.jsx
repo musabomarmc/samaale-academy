@@ -5,6 +5,7 @@ import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass, rateTone } from "./onlineKit.jsx";
+import CourseBackLink from "./components/CourseBackLink.jsx";
 import { useT } from "../i18n/online.js";
 
 const STATUSES = [
@@ -110,7 +111,7 @@ const MarkAttendance = ({ courses, course, setCourse, date, setDate, isAdmin }) 
             {!course ? (
                 <EmptyState Icon={CalendarCheck} title={t("Choose a course")} text={t("Pick a course and a date to open its register.")} />
             ) : !roster ? (
-                <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-8 sm:py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
             ) : !roster.students.length ? (
                 <EmptyState Icon={CalendarCheck} title={t("No students enrolled yet")} text={t("Approve applications for this course first.")} />
             ) : (
@@ -202,7 +203,7 @@ const Sessions = ({ courses, onOpen }) => {
                 <input type="date" aria-label={t("From")} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
                 <input type="date" aria-label={t("To")} value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
             </div>
-            {!list ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div> : !list.length ? (
+            {!list ? <div className="flex justify-center py-8 sm:py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div> : !list.length ? (
                 <EmptyState Icon={CalendarCheck} title={t("No sessions in this period")} />
             ) : (
                 <ul className="divide-y divide-gray-100 dark:divide-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-800 bg-white dark:bg-gray-900">
@@ -278,7 +279,7 @@ const Reports = ({ courses }) => {
                 </div>
             </div>
 
-            {!report ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div> : (
+            {!report ? <div className="flex justify-center py-8 sm:py-12"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div> : (
                 <>
                     <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t("Attendance")} {report.range.from === report.range.to ? t("on {{from}}", { from: report.range.from }) : t("from {{from}} to {{to}}", { from: report.range.from, to: report.range.to })}</h2>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -354,6 +355,7 @@ const Attendance = () => {
 
     return (
         <Page>
+            <div className="print:hidden"><CourseBackLink courseId={course} /></div>
             <div className="print:hidden">
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">{t("Online program")}</p>
                 <h1 className="mt-1 text-3xl font-extrabold text-gray-900 dark:text-white">{t("Attendance")}</h1>

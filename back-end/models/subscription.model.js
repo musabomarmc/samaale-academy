@@ -8,7 +8,8 @@ const subscriptionSchema = new mongoose.Schema(
         status: {
             type: String,
             // checkout = a card payment was started on WaafiPay but has not been completed yet
-            enum: ["pending", "active", "rejected", "cancelled", "checkout"],
+            // refunded = an admin gave the money back; the plan ended
+            enum: ["pending", "active", "rejected", "cancelled", "checkout", "refunded"],
             default: "pending"
         },
         amount: { type: Number, default: 0 },
@@ -28,6 +29,20 @@ const subscriptionSchema = new mongoose.Schema(
             // Card payments through WaafiPay
             gatewayRef: String,           // our reference sent to WaafiPay
             gatewayTransactionId: String  // WaafiPay's transaction ID once approved
+        },
+        // A discount code used for this payment (utils/discounts.js)
+        discount: {
+            code: String,
+            amountOff: Number,
+            originalPrice: Number
+        },
+        // Money given back by an admin (status "refunded"): access ends; the finance report counts it as an expense
+        refund: {
+            amount: Number,
+            reason: String,
+            method: String,          // how the money went back: the same mobile money, card (WaafiPay dashboard), cash…
+            at: Date,
+            by: { type: mongoose.Schema.Types.ObjectId, ref: "users" }
         },
         review: {
             reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" },

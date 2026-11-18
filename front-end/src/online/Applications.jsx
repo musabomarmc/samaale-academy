@@ -6,6 +6,9 @@ import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FEE_STATUS, STATUS, dateLabel, inputClass } from "./onlineKit.jsx";
 import { useT } from "../i18n/online.js";
+import PageBackground from "../components/PageBackground.jsx";
+// The page picture: a bright desk with plants and a computer. Kept as the original PNG (no recompression) for the best quality.
+import deskBackground from "../assets/backgrounds/applications-desk.png";
 
 const TABS = [["", "All"], ["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["withdrawn", "Withdrawn"]];
 
@@ -26,7 +29,6 @@ const ApplicationRow = ({ app, onReviewed }) => {
         if (res.success) onReviewed(res.message);
         else setError(res.message);
     };
-
     return (
         <li className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
             <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 p-4 text-left">
@@ -121,6 +123,9 @@ const Applications = () => {
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
     return (
+        <div className="relative isolate [clip-path:inset(0)]">
+        {/* centred on the desk and screen; a white veil keeps the list easy to read over the colourful picture */}
+        <PageBackground image={deskBackground} position="center 42%" light="bg-white/60 sm:bg-gradient-to-r sm:from-white/75 sm:via-white/55 sm:to-white/65" />
         <Page>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
@@ -157,7 +162,7 @@ const Applications = () => {
             {message && <p role="status" className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300">{message}</p>}
 
             {!result ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !result.data?.length ? (
                 <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
                     <EmptyState Icon={ClipboardList} title={t("No applications found")} text={query ? t("Try different filters.") : t("Applications appear here when students apply for a published, open course.")}
@@ -169,6 +174,7 @@ const Applications = () => {
                 </ul>
             )}
         </Page>
+        </div>
     );
 };
 

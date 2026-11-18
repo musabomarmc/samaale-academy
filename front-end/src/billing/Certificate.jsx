@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Loader2, Printer, Lock } from "lucide-react";
+import { ArrowLeft, Download, Image as ImageIcon, Loader2, Printer, Lock } from "lucide-react";
 import { useSubscription } from "../context/subscription.context.jsx";
 import { courses } from "../offline/courses.js";
 import Template from "../../public/brand/certificate-template.jpg";
 import { useT } from "../i18n/online.js";
+import { downloadCertificateImage, downloadCertificatePdf } from "./certificateFile.js";
 
 const SERIF = "'Cormorant Garamond', Georgia, serif";
 const TITLE = "'Cinzel', 'Times New Roman', serif";
@@ -84,6 +85,19 @@ const Certificate = () => {
     const { course } = useParams();
     const { issueCertificate } = useSubscription();
     const [result, setResult] = useState(null);
+    const [making, setMaking] = useState("");
+    const [failed, setFailed] = useState(false);
+    // The certificate as a file of its own: nothing else on the page (printing adds the browser's date and web address)
+    const download = async (kind) => {
+        setMaking(kind);
+        setFailed(false);
+        try {
+            await (kind === "pdf" ? downloadCertificatePdf : downloadCertificateImage)(result.data);
+        } catch {
+            setFailed(true);
+        }
+        setMaking("");
+    };
     const meta = courses.find((c) => c.id === course);
     // Online courses ("online-<id>") go back to the classroom
     const onlineId = course.startsWith("online-") ? course.slice(7) : null;
@@ -103,11 +117,18 @@ const Certificate = () => {
                     <ArrowLeft size={16} /> {t(back.label)}
                 </Link>
                 {result?.success && (
-                    <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
-                        <Printer size={16} /> {t("Print / save as PDF")}</button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <button type="button" disabled={Boolean(making)} onClick={() => download("pdf")} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold">
+                            {making === "pdf" ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} {t("Download PDF")}</button>
+                        <button type="button" disabled={Boolean(making)} onClick={() => download("image")} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-semibold">
+                            {making === "image" ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />} {t("Image")}</button>
+                        <button type="button" onClick={() => window.print()} title={t("If the printout shows a date or web address, untick \"Headers and footers\" under More settings")} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-semibold">
+                            <Printer size={16} /> {t("Print")}</button>
+                    </div>
                 )}
             </div>
 
+            {failed && <p role="alert" className="max-w-5xl mx-auto mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300 print:hidden">{t("The file could not be made. Please try again, or use Print.")}</p>}
             {!result ? (
                 <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : result.success ? (

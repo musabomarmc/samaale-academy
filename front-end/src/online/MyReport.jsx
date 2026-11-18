@@ -18,7 +18,7 @@ const MyReport = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    if (!report) return <Page><div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div></Page>;
+    if (!report) return <Page><div className="flex justify-center py-14 sm:py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div></Page>;
     if (report.error) return <Page><p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{report.error}</p></Page>;
 
     const { profile, applications, attendance } = report;

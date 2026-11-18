@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Clock3, Layers, Loader2, Map, Pencil, Plus, Send, ShieldCheck, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock3, Layers, Loader2, Pencil, Plus, Send, ShieldCheck, XCircle } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { Page, Panel } from "../components/DashboardKit.jsx";
 import TechRoadmap from "./components/TechRoadmap.jsx";
 import CourseImageField from "../components/CourseImageField.jsx";
 import { CourseCover } from "./components/OnlineCourseCard.jsx";
 import PriceTag from "../components/PriceTag.jsx";
-import { APPROVAL, Badge, CATEGORIES, DAYS, FormField, LEVELS, TEACHING_LANGUAGES, inputClass } from "./onlineKit.jsx";
+import { APPROVAL, Badge, DAYS, FormField, TEACHING_LANGUAGES, inputClass, durationLabel } from "./onlineKit.jsx";
 import { useT, quiet } from "../i18n/online.js";
+import AdminCourseForm, { toLocalInput } from "./AdminCourseForm.jsx";
 
 const EMPTY = {
     title: "", summary: "", description: "", category: "Programming", level: "Beginner", price: 0, durationWeeks: 8, capacity: 0,
@@ -56,7 +57,7 @@ const CatalogPicker = ({ catalog, isAdmin }) => {
                     ? t("Choose one of the academy's courses, or create a custom course.")
                     : t("Choose the course you want to teach. You then add your schedule and send it to the admins for approval.")}</p>
             </div>
-            {!catalog ? <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : (
+            {!catalog ? <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : (
                 <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {catalog.map((c) => (
                         <li key={c.id}>
@@ -65,7 +66,7 @@ const CatalogPicker = ({ catalog, isAdmin }) => {
                                 <div className="flex flex-1 flex-col p-6">
                                     <div className="flex flex-wrap gap-2">
                                         <Badge tone="bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">{t(c.level)}</Badge>
-                                        <Badge tone="bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">{t("{{n}} weeks", { n: c.durationWeeks })}</Badge>
+                                        <Badge tone="bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">{durationLabel(c)}</Badge>
                                         {c.published > 0 && <Badge tone="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{t("{{n}} running", { n: c.published })}</Badge>}
                                     </div>
                                     <h2 className="mt-3 text-xl font-extrabold text-gray-900 dark:text-white">{quiet(c.title)}</h2>
@@ -80,7 +81,7 @@ const CatalogPicker = ({ catalog, isAdmin }) => {
                     ))}
                     {isAdmin && (
                         <li>
-                            <Link to="/online/manage/new?template=custom" className="flex h-full flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-gray-300 p-8 text-center text-gray-600 transition hover:border-blue-400 hover:text-blue-600 dark:border-gray-700 dark:text-gray-400">
+                            <Link to="/online/manage/new?template=custom" className="flex h-full flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-gray-300 p-5 sm:p-8 text-center text-gray-600 transition hover:border-blue-400 hover:text-blue-600 dark:border-gray-700 dark:text-gray-400">
                                 <Plus className="h-8 w-8" />
                                 <span className="font-bold">{t("Custom course")}</span>
                                 <span className="text-sm">{t("Write your own title, description and roadmap.")}</span>
@@ -239,154 +240,6 @@ const ReviewPanel = ({ course, onReviewed }) => {
     );
 };
 
-// Admins: the full course form (also for courses that started from the catalog)
-const AdminCourseForm = ({ id, initial, onSaved }) => {
-    const t = useT();
-    const { OnlineRequest } = useApi();
-    const [form, setForm] = useState(initial);
-    const [teachers, setTeachers] = useState([]);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const unapproved = initial.approval?.status && initial.approval.status !== "approved";
-
-    useEffect(() => {
-        let cancelled = false;
-        OnlineRequest("/manage/teachers", { method: "GET" }).then((res) => !cancelled && setTeachers(res.data || []));
-        if (!id) OnlineRequest("/settings", { method: "GET" }).then((res) => !cancelled && res.success && res.data.program.defaultCapacity && setForm((f) => (Number(f.capacity) === 0 ? { ...f, capacity: res.data.program.defaultCapacity } : f)));
-        return () => { cancelled = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [id]);
-
-    const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
-    const field = (key, cast = (v) => v) => ({ value: form[key], onChange: (e) => set(key, cast(e.target.value)) });
-    const setSchedule = (key, value) => setForm((f) => ({ ...f, schedule: { ...f.schedule, [key]: value } }));
-    const toggleDay = (day) => setSchedule("days", form.schedule.days.includes(day) ? form.schedule.days.filter((d) => d !== day) : DAYS.filter((d) => [...form.schedule.days, day].includes(d)));
-    const toggleTeacher = (teacherId) => set("teachers", form.teachers.includes(teacherId) ? form.teachers.filter((teacher) => teacher !== teacherId) : [...form.teachers, teacherId]);
-    const setStep = (i, key, value) => set("roadmap", form.roadmap.map((s, n) => (n === i ? { ...s, [key]: value } : s)));
-    const moveStep = (i, step) => {
-        const list = [...form.roadmap];
-        [list[i], list[i + step]] = [list[i + step], list[i]];
-        set("roadmap", list);
-    };
-
-    const save = async (e) => {
-        e.preventDefault();
-        setError("");
-        setBusy(true);
-        const body = { ...form, price: Number(form.price), durationWeeks: Number(form.durationWeeks), capacity: Number(form.capacity), roadmap: form.roadmap.filter((s) => s.title.trim()) };
-        const res = await OnlineRequest(id ? `/manage/courses/${id}` : "/manage/courses", { method: id ? "PUT" : "POST", body });
-        setBusy(false);
-        if (res.success) onSaved(res.message);
-        else setError(res.message);
-    };
-
-    return (
-        <form onSubmit={save} noValidate className="space-y-6">
-            <Panel title={t("Course details")}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <FormField label={t("Title")} className="sm:col-span-2"><input required maxLength={120} {...field("title")} className={inputClass} placeholder={t("Full-stack web development (evening class)")} /></FormField>
-                    <FormField label={t("One-line summary")} className="sm:col-span-2" hint={t("Shown on the course card")}><input maxLength={200} {...field("summary")} className={inputClass} /></FormField>
-                    <FormField label={t("Description")} className="sm:col-span-2"><textarea rows={5} {...field("description")} className={inputClass} /></FormField>
-                    <FormField label={t("Category")}><select {...field("category")} className={inputClass}>{CATEGORIES.map((c) => <option key={c} value={c}>{t(c)}</option>)}</select></FormField>
-                    <FormField label={t("Level")}><select {...field("level")} className={inputClass}>{LEVELS.map((l) => <option key={l} value={l}>{t(l)}</option>)}</select></FormField>
-                    <FormField label={t("Monthly fee (USD)")} hint={t("Students pay it every month of the course. 0 = free")}><input type="number" min="0" step="0.5" {...field("price")} className={inputClass} /></FormField>
-                    <FormField label={t("Duration (weeks)")}><input type="number" min="1" max="104" {...field("durationWeeks")} className={inputClass} /></FormField>
-                    <FormField label={t("Places")} hint={t("0 = no limit")}><input type="number" min="0" {...field("capacity")} className={inputClass} /></FormField>
-                    <FormField label={t("Teaching language")}>
-                        <select {...field("language")} className={inputClass}>{Object.entries(TEACHING_LANGUAGES).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}</select>
-                    </FormField>
-                    <FormField label={t("Availability")}>
-                        <select {...field("availability")} className={inputClass}>
-                            <option value="open">{t("Open for applications")}</option>
-                            <option value="upcoming">{t("Upcoming (opening soon)")}</option>
-                            <option value="closed">{t("Closed")}</option>
-                        </select>
-                    </FormField>
-                </div>
-                {unapproved ? (
-                    <p className="mt-4 text-sm text-amber-700 dark:text-amber-300">{t("This course is published when you approve it (above).")}</p>
-                ) : (
-                    <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                        <input type="checkbox" checked={form.published} onChange={(e) => set("published", e.target.checked)} className="h-4 w-4 accent-blue-600" />{t("Published (visible to students under Available courses)")}</label>
-                )}
-            </Panel>
-
-            <Panel title={t("Schedule")}>
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <FormField label={t("Start date")}><input type="date" value={form.schedule.startDate} onChange={(e) => setSchedule("startDate", e.target.value)} className={inputClass} /></FormField>
-                    <FormField label={t("End date")}><input type="date" value={form.schedule.endDate} onChange={(e) => setSchedule("endDate", e.target.value)} className={inputClass} /></FormField>
-                    <FormField label={t("Time (Somalia time)")}><input value={form.schedule.time} onChange={(e) => setSchedule("time", e.target.value)} placeholder="18:00 – 20:00" className={inputClass} /></FormField>
-                </div>
-                <p className="mt-4 mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{t("Class days")}</p>
-                <div className="flex flex-wrap gap-2">
-                    {DAYS.map((day) => (
-                        <button key={day} type="button" aria-pressed={form.schedule.days.includes(day)} onClick={() => toggleDay(day)}
-                            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${form.schedule.days.includes(day) ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"}`}>{t(day)}</button>
-                    ))}
-                </div>
-            </Panel>
-
-            <Panel title={t("Teachers")}>
-                {!teachers.length ? <p className="text-sm text-gray-500 dark:text-gray-400">{t("No teachers yet. Add them under Online → Teachers.")}</p> : (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                        {teachers.map((teacher) => (
-                            <label key={teacher._id} className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 text-sm cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/30">
-                                <input type="checkbox" checked={form.teachers.includes(teacher._id)} onChange={() => toggleTeacher(teacher._id)} className="h-4 w-4 accent-blue-600" />
-                                <span><span className="block font-semibold text-gray-900 dark:text-white">{teacher.fullName}</span><span className="block text-xs text-gray-500">{teacher.teacher?.specialization || teacher.email}</span></span>
-                            </label>
-                        ))}
-                    </div>
-                )}
-            </Panel>
-
-            <ImagesPanel form={form} set={set} />
-
-            <Panel title={t("Requirements and documents")}>
-                <FormField label={t("Requirements")} hint={t("What students need before they start")}><textarea rows={3} {...field("requirements")} className={inputClass} placeholder={t("A laptop, basic computer skills…")} /></FormField>
-                <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                    <input type="checkbox" checked={form.documentsRequired} onChange={(e) => set("documentsRequired", e.target.checked)} className="h-4 w-4 accent-blue-600" />{t("Applicants must upload documents")}</label>
-                {form.documentsRequired && <FormField label={t("Which documents?")} className="mt-3"><input {...field("documentsNote")} maxLength={300} placeholder={t("Secondary school certificate (PDF or photo)")} className={inputClass} /></FormField>}
-            </Panel>
-
-            <Panel title={t("Roadmap")}>
-                <div className="grid gap-6">
-                    <div className="space-y-3">
-                        {form.roadmap.map((step, i) => (
-                            <div key={i} className="flex gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3">
-                                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 text-sm font-bold text-white">{i + 1}</span>
-                                <div className="flex-1 space-y-2">
-                                    <input value={step.title} maxLength={80} onChange={(e) => setStep(i, "title", e.target.value)} placeholder={t("Step title, e.g. HTML & CSS basics")} aria-label={t("Step {{v0}} title", { v0: i + 1 })} className={inputClass} />
-                                    <input value={step.description} maxLength={400} onChange={(e) => setStep(i, "description", e.target.value)} placeholder={t("What students learn in this step (optional)")} aria-label={t("Step {{v0}} description", { v0: i + 1 })} className={inputClass} />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <button type="button" onClick={() => moveStep(i, -1)} disabled={i === 0} aria-label={t("Move up")} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-                                    <button type="button" onClick={() => moveStep(i, 1)} disabled={i === form.roadmap.length - 1} aria-label={t("Move down")} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
-                                    <button type="button" onClick={() => set("roadmap", form.roadmap.filter((_, n) => n !== i))} aria-label={t("Remove step")} className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>
-                                </div>
-                            </div>
-                        ))}
-                        {form.roadmap.length < 12 && (
-                            <button type="button" onClick={() => set("roadmap", [...form.roadmap, { title: "", description: "" }])}
-                                className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 py-3 text-sm font-semibold text-gray-600 dark:text-gray-400 hover:border-blue-400 hover:text-blue-600">
-                                <Plus className="h-4 w-4" /> {t("Add a step")}</button>
-                        )}
-                    </div>
-                    <div>
-                        <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"><Map className="h-4 w-4 text-blue-600" /> {t("Preview")}</p>
-                        {form.roadmap.some((s) => s.title.trim()) ? <RoadmapPreview course={form} /> : <p className="rounded-2xl bg-gray-50 py-12 text-center text-sm text-gray-500 dark:bg-gray-800/50 dark:text-gray-400">{t("Add steps to see the roadmap.")}</p>}
-                    </div>
-                </div>
-            </Panel>
-
-            {error && <p role="alert" className="rounded-xl bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
-            <div className="flex gap-3">
-                <button type="submit" disabled={busy} className={primary}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {id ? t("Save changes") : t("Create course")}</button>
-                <Link to="/online/manage" className={secondary}>{t("Cancel")}</Link>
-            </div>
-        </form>
-    );
-};
-
 // Online → Courses → New (choose a course from the catalog) / Edit
 const CourseEditor = () => {
     const t = useT();
@@ -424,7 +277,7 @@ const CourseEditor = () => {
         ? {
             ...EMPTY, ...course,
             teachers: (course.teachers || []).map((teacher) => teacher._id || teacher),
-            schedule: { startDate: toDateInput(course.schedule?.startDate), endDate: toDateInput(course.schedule?.endDate), days: course.schedule?.days || [], time: course.schedule?.time || "" },
+            schedule: { startDate: isAdmin ? toLocalInput(course.schedule?.startDate) : toDateInput(course.schedule?.startDate), endDate: toDateInput(course.schedule?.endDate), days: course.schedule?.days || [], time: course.schedule?.time || "" },
             roadmap: course.roadmap?.length ? course.roadmap : EMPTY.roadmap,
             coverImage: imageUrl(course.coverImage), heroImage: imageUrl(course.heroImage),
             note: course.approval?.note || ""
@@ -445,7 +298,7 @@ const CourseEditor = () => {
             {isAdmin && status === "pending" && <ReviewPanel course={course} onReviewed={done} />}
             {teacherRun ? <TeacherCourseForm id={id} initial={base} template={template} onSaved={done} />
                 : !isAdmin ? <p className="text-gray-600 dark:text-gray-400"><Pencil className="mr-1 inline h-4 w-4" /> {t("Choose one of the academy's courses to teach.")} <Link to="/online/manage/new" className="font-semibold text-blue-600">{t("See the courses")}</Link></p>
-                    : <AdminCourseForm id={id} initial={base} onSaved={done} />}
+                    : <AdminCourseForm id={id} initial={base} onSaved={done} unapproved={Boolean(status && status !== "approved")} />}
         </Page>
     );
 };

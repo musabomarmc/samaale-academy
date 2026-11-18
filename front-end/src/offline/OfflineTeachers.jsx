@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { Film, Loader2, Mail, MapPin, Pencil, Phone, Presentation, UserPlus } from "lucide-react";
+import { Clapperboard, Film, Loader2, Mail, MapPin, Pencil, Phone, Presentation, UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
+import TeacherVideoAccess from "../components/TeacherVideoAccess.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "../online/onlineKit.jsx";
-import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
+import { Modal, Notice, PageHeading, primaryButton, secondaryButton, modalActions } from "../online/teachingKit.jsx";
 import { BookOpen } from "lucide-react";
 import { useT, verbatim, formatDate } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 const EMPTY = { fullName: "", email: "", phone: "", gender: "", city: "", country: "", specialization: "", teachingExperience: "", bio: "", linkedIn: "" };
 
@@ -29,7 +32,7 @@ const TeacherForm = ({ initial, editing, busy, onSubmit, onClose }) => {
     const [form, setForm] = useState(initial);
     const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
     return (
-        <Modal title={editing ? t("Edit {{name}}", { name: initial.fullName }) : t("Add an offline teacher")} onClose={onClose} wide>
+        <Modal title={editing ? t("Edit {{name}}", { name: initial.fullName }) : t("Add an offline teacher")} Icon={editing ? Pencil : UserPlus} onClose={onClose} wide>
             <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }} className="space-y-4">
                 {!editing && <p className="text-sm text-gray-500 dark:text-gray-400">{t("An active teacher account is created and a temporary password is emailed to the teacher. They will create self-paced courses and upload videos.")}</p>}
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -48,7 +51,7 @@ const TeacherForm = ({ initial, editing, busy, onSubmit, onClose }) => {
                 </div>
                 <FormField label={t("LinkedIn or website (optional)")}><input value={form.linkedIn} onChange={set("linkedIn")} placeholder="https://" className={inputClass} /></FormField>
                 <FormField label={t("Short bio (optional)")}><textarea rows={3} maxLength={1500} value={form.bio} onChange={set("bio")} className={inputClass} /></FormField>
-                <div className="flex justify-end gap-2 pt-2">
+                <div className={modalActions}>
                     <button type="button" onClick={onClose} className={secondaryButton}>{t("Cancel")}</button>
                     <button type="submit" disabled={busy} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {editing ? t("Save changes") : t("Create account")}</button>
                 </div>
@@ -83,7 +86,7 @@ const OfflineTeachers = () => {
     };
 
     const toggle = async (teacher) => {
-        if (teacher.status === "active" && !window.confirm(t("Suspend {{name}}? They are signed out.", { name: teacher.fullName }))) return;
+        if (teacher.status === "active" && !await confirmDialog(t("Suspend {{name}}? They are signed out.", { name: teacher.fullName }))) return;
         const res = await OfflineRequest(`/teachers/${teacher._id}/status`, { method: "PATCH", body: { status: teacher.status === "active" ? "suspended" : "active" } });
         setMessage({ ok: res.success, text: res.message });
         load();
@@ -92,13 +95,14 @@ const OfflineTeachers = () => {
     return (
         <Page>
             <PageHeading eyebrow={t("Self-paced courses")} title={t("Offline teachers")} text={t("Teachers who create the self-paced courses and upload their videos.")}>
+                <Link to="/admin/teacher-videos" className={secondaryButton}><Clapperboard className="h-4 w-4" /> {t("Teacher videos")}</Link>
                 <button type="button" onClick={() => setForm({ initial: EMPTY })} className={primaryButton}><UserPlus className="h-4 w-4" /> {t("Add offline teacher")}</button>
             </PageHeading>
 
             <Notice message={message} />
 
             {!list ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !list.length ? (
                 <div className="rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={Presentation} title={t("No offline teachers yet")} text={t("Add a teacher who will create self-paced courses and upload their videos.")}
@@ -133,6 +137,7 @@ const OfflineTeachers = () => {
                             <p className="mt-3 flex-1 text-xs text-gray-500 dark:text-gray-400">
                                 {item.lastUpload ? t("Last video uploaded {{date}}", { date: formatDate(item.lastUpload, { day: true, month: "short", year: true }) }) : t("No video uploaded yet")}
                             </p>
+                            <TeacherVideoAccess teacher={item} className="mt-3" />
                             <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
                                 <button type="button" onClick={() => setForm({ initial: formOf(item), id: item._id })} className={secondaryButton}><Pencil className="h-4 w-4" /> {t("Edit")}</button>
                                 <button type="button" onClick={() => toggle(item)} className={secondaryButton}>{item.status === "active" ? t("Suspend") : t("Reactivate")}</button>

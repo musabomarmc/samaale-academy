@@ -11,7 +11,7 @@ const TaglineBand = ({ tagline, title, text, animation, cta, reverse = false }) 
         <section className="relative overflow-hidden py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-950 via-[#0b1d45] to-slate-950">
             <div aria-hidden className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-[size:28px_28px]" />
             <TrailFollower preset="bubbles" intensity={1.6} />
-            <div className="relative max-w-6xl mx-auto grid gap-10 lg:grid-cols-2 items-center">
+            <div className="relative max-w-6xl mx-auto grid gap-6 sm:gap-10 lg:grid-cols-2 items-center">
                 <div className={reverse ? "lg:order-2" : ""}>
                     <p className="font-serif italic text-2xl sm:text-3xl bg-gradient-to-r from-sky-300 to-emerald-300 bg-clip-text text-transparent">“{t(tagline)}”</p>
                     <h2 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-white">{t(title)}</h2>

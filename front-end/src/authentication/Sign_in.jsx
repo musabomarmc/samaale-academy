@@ -42,7 +42,9 @@ const Sign_in = () => {
 
     const [error, setError] = useState("");
     // e.g. "You were signed out because your account was signed in on another device"
+    // …or "Your password has been reset" (passed by the reset page)
     const [notice, setNotice] = useState(() => {
+        if (location.state?.notice) return { type: "success", text: location.state.notice };
         const text = takeSignOutNotice();
         return text ? { type: "warning", text } : null;
     }); // { type, text }

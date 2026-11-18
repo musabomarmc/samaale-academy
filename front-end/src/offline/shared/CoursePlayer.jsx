@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, FileText, X } from "lucide-react";
 
 import CourseHeader from "./CourseHeader.jsx";
 import CourseSidebar from "./CourseSidebar.jsx";
 import VideoPlayer from "./VideoPlayer.jsx";
+import { embedUrl } from "../../online/teachingKit.jsx";
 import { themeStyle } from "./themes.js";
 import { courses } from "../courses.js";
 import { useProgress } from "../../context/progress.context.jsx";
@@ -12,6 +13,7 @@ import LessonGate from "../components/LessonGate.jsx";
 import { LessonAdBreak, useAdsEnabled } from "../../components/ads/ads.jsx";
 import Recommendations from "../../components/Recommendations.jsx";
 import { useT } from "../../i18n/online.js";
+import { LessonDocuments } from "../../online/LessonMaterials.jsx";
 
 const formatTime = (value) =>
     `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
@@ -31,6 +33,14 @@ const CoursePlayer = ({ course }) => {
     const [activeLessonId, setActiveLessonId] = useState(allLessons[0].id);
     const [expandedSectionId, setExpandedSectionId] = useState(course.sections[0].id);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    // Phones and tablets: the outline opens as a panel over the page (the side column is for wide screens)
+    const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+    useEffect(() => {
+        if (!isOutlineOpen) return;
+        const onKey = (e) => e.key === "Escape" && setIsOutlineOpen(false);
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [isOutlineOpen]);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(false);
     const [videoProgress, setVideoProgress] = useState(0);
@@ -41,6 +51,8 @@ const CoursePlayer = ({ course }) => {
     // lesson's video once the learner is allowed to open it
     const [uploadedLessons, setUploadedLessons] = useState(() => new Set());
     const [uploaded, setUploaded] = useState({});
+    // How long each lesson's video plays, in seconds: uploaded videos (measured on the server) and direct MP4 / WebM links (measured here)
+    const [seconds, setSeconds] = useState({});
     // Learners without a paid plan see an ad before each video; this is the lesson whose ad they have closed
     const [adClosedFor, setAdClosedFor] = useState(null);
 
@@ -64,11 +76,39 @@ const CoursePlayer = ({ course }) => {
         if (!courseId) return;
         let cancelled = false;
         fetch(`/api/course-videos/lessons/${courseId}`).then((r) => r.json()).then((res) => {
-            if (!cancelled && res.success) setUploadedLessons(new Set(res.data));
+            if (cancelled || !res.success) return;
+            setUploadedLessons(new Set(res.data));
+            if (res.durations) setSeconds((current) => ({ ...res.durations, ...current }));
         }).catch(() => {});
         return () => { cancelled = true; };
     }, [courseId]);
-    const hasVideo = (lesson) => Boolean(lesson.video) || uploadedLessons.has(lesson.id);
+
+    // Direct video links (MP4 / WebM): the browser reads just the start of the file to learn its length.
+    // YouTube, Vimeo and Drive do not tell their length without their own keys: those keep the teacher's time.
+    useEffect(() => {
+        const probes = allLessons.filter((l) => l.link?.provider === "file" && l.link.id).map((lesson) => {
+            const video = document.createElement("video");
+            video.preload = "metadata";
+            video.muted = true;
+            video.onloadedmetadata = () => {
+                if (Number.isFinite(video.duration) && video.duration > 0) setSeconds((current) => (current[lesson.id] ? current : { ...current, [lesson.id]: Math.round(video.duration) }));
+                video.removeAttribute("src");
+                video.load();
+            };
+            video.src = lesson.link.id;
+            return video;
+        });
+        return () => probes.forEach((video) => { video.onloadedmetadata = null; video.removeAttribute("src"); video.load(); });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [course]);
+    // "4:05", "1:02:09"
+    const durationOf = (lesson) => {
+        const s = seconds[lesson.id];
+        if (!s) return "";
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+        return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+    };
+    const hasVideo = (lesson) => Boolean(lesson.video || lesson.link) || uploadedLessons.has(lesson.id);
 
     // Opening a lesson the plan allows saves the resume point (the first one also starts the course)
     const rememberLesson = (result) => {
@@ -87,7 +127,9 @@ const CoursePlayer = ({ course }) => {
     const courseProgress = Math.min(100, Math.round((completedLessons.size / allLessons.length) * 100));
     const isCompleted = completedLessons.has(activeLesson.id);
     const LessonComponent = activeLesson.component;
-    const videoSrc = uploaded[activeLesson.id] || activeLesson.video;
+    // the uploaded video plays first; then a direct MP4 / WebM link; YouTube, Vimeo and Drive links use their own player
+    const linkEmbed = !uploadedLessons.has(activeLesson.id) && !uploaded[activeLesson.id] ? embedUrl(activeLesson.link) : null;
+    const videoSrc = uploaded[activeLesson.id] || activeLesson.video || (activeLesson.link?.provider === "file" ? activeLesson.link.id : null);
     const adsEnabled = useAdsEnabled(courseId);
     const adBreak = adsEnabled && Boolean(videoSrc) && adClosedFor !== activeLesson.id;
     const presentationLink = LessonComponent && course.presentation !== false ? `${course.basePath}/presentation/${activeLesson.slug}` : null;
@@ -162,17 +204,40 @@ const CoursePlayer = ({ course }) => {
     return (
         <div
             style={themeStyle(course.theme)}
-            className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4 sm:p-6 lg:p-8"
+            className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-6 sm:p-6 lg:p-8"
         >
             <CourseHeader
                 course={course}
                 progress={courseProgress}
-                onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+                onToggleSidebar={() => (window.matchMedia("(min-width: 1024px)").matches ? setIsSidebarOpen((open) => !open) : setIsOutlineOpen(true))}
             />
 
-            <div className="flex items-start gap-6 py-6">
+            {/* Phones and tablets: the course outline as a panel from the left */}
+            {isOutlineOpen && (
+                <div className="fixed inset-0 z-[70] lg:hidden" role="dialog" aria-modal="true" aria-label={t("Course outline")}>
+                    <button type="button" aria-label={t("Close")} onClick={() => setIsOutlineOpen(false)} className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" />
+                    <div className="absolute inset-y-0 left-0 flex w-[86vw] max-w-sm flex-col bg-white shadow-2xl dark:bg-slate-900">
+                        <button type="button" onClick={() => setIsOutlineOpen(false)} aria-label={t("Close")} className="absolute right-3 top-3 z-10 rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                            <X size={18} />
+                        </button>
+                        <CourseSidebar
+                            sections={course.sections}
+                            activeLessonId={activeLesson.id}
+                            expandedSectionId={expandedSectionId}
+                            onToggleSection={toggleSection}
+                            onSelectLesson={(lesson) => { selectLesson(lesson); setIsOutlineOpen(false); }}
+                            progress={courseProgress}
+                            completedLessons={completedLessons}
+                            hasVideo={hasVideo}
+                            durationOf={durationOf}
+                        />
+                    </div>
+                </div>
+            )}
+
+            <div className="flex items-start gap-6 px-3 py-4 sm:px-0 sm:py-6">
                 {isSidebarOpen && (
-                    <aside className="hidden lg:flex w-80 shrink-0 sticky top-6 h-[calc(100vh-3rem)] max-h-[calc(100vh-3rem)] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                    <aside className="hidden lg:flex w-80 shrink-0 sticky top-6 h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                         <CourseSidebar
                             sections={course.sections}
                             activeLessonId={activeLesson.id}
@@ -182,6 +247,7 @@ const CoursePlayer = ({ course }) => {
                             progress={courseProgress}
                             completedLessons={completedLessons}
                             hasVideo={hasVideo}
+                            durationOf={durationOf}
                         />
                     </aside>
                 )}
@@ -203,6 +269,11 @@ const CoursePlayer = ({ course }) => {
                         <div className="flex-1 min-w-0">
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-(--ink) dark:text-(--ink-dark) bg-(--tint) dark:bg-(--tint-dark) px-2.5 py-1 rounded-full mb-3">{t("Lesson {{n}} of {{total}}", { n: activeIndex + 1, total: allLessons.length })}
                             </span>
+                            {activeLesson.duration && (
+                                <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full mb-3">
+                                    <Clock size={12} /> {t(activeLesson.duration)}
+                                </span>
+                            )}
 
                             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 mb-2">
                                 {t(activeLesson.title)}
@@ -226,7 +297,12 @@ const CoursePlayer = ({ course }) => {
                     <LessonGate courseId={courseId} lessonId={activeLesson.id} onAllowed={rememberLesson}>
                     <div className="space-y-6">
                     {/* Video */}
-                    {adBreak ? <LessonAdBreak key={activeLesson.id} onDone={() => setAdClosedFor(activeLesson.id)} /> : (
+                    {adBreak ? <LessonAdBreak key={activeLesson.id} onDone={() => setAdClosedFor(activeLesson.id)} /> : linkEmbed ? (
+                        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-lg">
+                            <iframe key={activeLesson.id} src={linkEmbed} title={activeLesson.title} className="absolute inset-0 h-full w-full" loading="lazy"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+                        </div>
+                    ) : (
                     <VideoPlayer
                         key={`${activeLesson.id}-${uploaded[activeLesson.id] || ""}`}
                         src={videoSrc}
@@ -248,17 +324,21 @@ const CoursePlayer = ({ course }) => {
                             setCurrentTime(formatTime(videoRef.current.currentTime));
                             setVideoProgress((videoRef.current.currentTime / videoRef.current.duration) * 100 || 0);
                         }}
-                        onLoadedMetadata={() => setDuration(formatTime(videoRef.current.duration))}
+                        onLoadedMetadata={() => {
+                            setDuration(formatTime(videoRef.current.duration));
+                            // the playing video's length also goes on its lesson in "Your path"
+                            const length = Math.round(videoRef.current.duration);
+                            if (Number.isFinite(length) && length > 0) setSeconds((current) => (current[activeLesson.id] === length ? current : { ...current, [activeLesson.id]: length }));
+                        }}
                         onEnded={() => {
                             setIsPlaying(false);
                             markCompleted(activeLesson.id);
                         }}
-                        onFullscreen={() => videoRef.current?.requestFullscreen?.()}
                     />
                     )}
 
                     {/* Notes */}
-                    <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
+                    <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-8">
                         <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
                             <div>
                                 <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
@@ -268,21 +348,17 @@ const CoursePlayer = ({ course }) => {
                                 </h3>
                             </div>
 
-                            {presentationLink ? (
-                                <Link
-                                    to={presentationLink}
-                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-(--ink) dark:text-(--ink-dark) hover:brightness-90 dark:hover:brightness-125 hover:underline"
-                                >{t("Open presentation")} <ArrowRight size={15} />
-                                </Link>
-                            ) : (
-                                <button
-                                    type="button"
-                                    disabled
-                                    title={t("No presentation available for this lesson yet")}
-                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 dark:text-slate-500 cursor-not-allowed"
-                                >{t("Open presentation")} <ArrowRight size={15} />
-                                </button>
-                            )}
+                            {/* Only what the lesson really has: its documents, and a presentation if there is one (never a dead button) */}
+                            <div className="flex flex-wrap items-center gap-3">
+                                <LessonDocuments key={activeLesson.id} resources={activeLesson.resources} />
+                                {presentationLink && (
+                                    <Link
+                                        to={presentationLink}
+                                        className="inline-flex items-center gap-1.5 text-sm font-medium text-(--ink) dark:text-(--ink-dark) hover:brightness-90 dark:hover:brightness-125 hover:underline"
+                                    >{t("Open presentation")} <ArrowRight size={15} />
+                                    </Link>
+                                )}
+                            </div>
                         </div>
 
                         {LessonComponent ? (
@@ -292,7 +368,7 @@ const CoursePlayer = ({ course }) => {
                         ) : (
                             <div
                                 onMouseMove={trackMouse}
-                                className="group relative rounded-2xl p-6 md:p-8
+                                className="group relative rounded-2xl p-4 sm:p-6 md:p-8
                                     bg-gradient-to-br from-(--deep) via-(--deep2) to-slate-900
                                     border border-(--accent)/30 shadow-xl overflow-hidden
                                     transition-all duration-300 hover:border-(--accent)/60 hover:shadow-[0_0_30px_rgba(var(--accent-rgb),0.3)]"

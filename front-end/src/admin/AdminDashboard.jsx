@@ -6,7 +6,7 @@ import { courses } from "../offline/courses.js";
 import Avatar from "../components/Avatar.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import AdminInbox from "./AdminInbox.jsx";
-import { displayName } from "../utils/roles.js";
+import { displayName, adminCan } from "../utils/roles.js";
 import { Page, WelcomeHeader, StatCard, Panel, EmptyState } from "../components/DashboardKit.jsx";
 import { useT } from "../i18n/online.js";
 
@@ -14,6 +14,7 @@ const AdminDashboard = () => {
     const t = useT();
     const { user, AdminRequest, OfflineRequest } = useApi();
     const isSuperAdmin = user?.admin?.accessLevel === "super_admin";
+    const can = (area) => adminCan(user, area);
     const [stats, setStats] = useState(null);
     const [logs, setLogs] = useState(null);
     const [error, setError] = useState("");
@@ -36,28 +37,28 @@ const AdminDashboard = () => {
                     <Users className="h-4 w-4" /> {t("Manage users")}</Link>
             </WelcomeHeader>
 
-            <Link to="/admin/finance" className="group flex items-center gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 transition hover:border-emerald-300 hover:shadow-md dark:border-emerald-900/70 dark:bg-emerald-950/30">
+            {can("finance") && <Link to="/admin/finance" className="group flex items-center gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 transition hover:border-emerald-300 hover:shadow-md dark:border-emerald-900/70 dark:bg-emerald-950/30">
                 <span className="rounded-xl bg-white p-2.5 text-emerald-700 shadow-sm dark:bg-gray-900 dark:text-emerald-300"><Wallet className="h-5 w-5" /></span>
                 <span className="min-w-0 flex-1"><strong className="block text-sm text-emerald-950 dark:text-emerald-100">{t("Finance report")}</strong><span className="block text-xs text-emerald-800/80 dark:text-emerald-200/70">{t("Revenue, course fees and salaries")}</span></span>
                 <ArrowRight className="h-5 w-5 text-emerald-700 transition group-hover:translate-x-1 dark:text-emerald-300" />
-            </Link>
+            </Link>}
 
             {error && <p className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 text-sm">{error}</p>}
 
             {!stats && !error ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : stats && (
                 <>
                     <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
                         <StatCard Icon={Users} label={t("Total users")} value={stats.totalUsers} hint={t("{{newThisWeek}} new this week", { newThisWeek: stats.newThisWeek })} tone="blue" to="/admin/users" />
-                        <StatCard Icon={GraduationCap} label={t("Students")} value={roleCount("student")} tone="violet" to="/admin/users?role=student" />
-                        <StatCard Icon={Presentation} label={t("Teachers")} value={roleCount("teacher")} hint={t("{{v0}} active", { v0: stats.roles.teacher?.active || 0 })} tone="green" to="/admin/users?role=teacher" />
+                        <StatCard Icon={GraduationCap} label={t("Students")} value={roleCount("student")} tone="violet" to={can("users") ? "/admin/users?role=student" : undefined} />
+                        <StatCard Icon={Presentation} label={t("Teachers")} value={roleCount("teacher")} hint={t("{{v0}} active", { v0: stats.roles.teacher?.active || 0 })} tone="green" to={can("users") ? "/admin/users?role=teacher" : undefined} />
                         <StatCard Icon={ShieldCheck} label={t("Waiting for approval")} value={stats.pending} tone={stats.pending ? "amber" : "rose"} to="/admin/approvals" />
                     </div>
 
                     <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-                        <StatCard Icon={Wallet} label={t("Payments to confirm")} value={stats.pendingPayments} tone={stats.pendingPayments ? "amber" : "green"} to="/admin/payments" />
-                        <StatCard Icon={Crown} label={t("Paying subscribers")} value={stats.activeSubscribers} tone="violet" to="/admin/payments" />
+                        <StatCard Icon={Wallet} label={t("Payments to confirm")} value={stats.pendingPayments} tone={stats.pendingPayments ? "amber" : "green"} to={can("payments") ? "/admin/payments" : undefined} />
+                        <StatCard Icon={Crown} label={t("Paying subscribers")} value={stats.activeSubscribers} tone="violet" to={can("payments") ? "/admin/payments" : undefined} />
                     </div>
 
                     {/* the self-paced (offline) courses at a glance, with their main actions */}
@@ -85,7 +86,7 @@ const AdminDashboard = () => {
                         </Panel>
                     )}
 
-                    {stats.pendingPayments > 0 && (
+                    {stats.pendingPayments > 0 && can("payments") && (
                         <Link to="/admin/payments" className="flex items-center gap-4 p-5 rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 hover:shadow-md transition">
                             <Wallet className="h-6 w-6 text-blue-600 dark:text-blue-400 flex-shrink-0" />
                             <p className="flex-1 text-sm text-blue-900 dark:text-blue-200">

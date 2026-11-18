@@ -56,7 +56,7 @@ const AttendanceChart = ({ trend, threshold }) => {
     const W = 640, H = 200, P = { l: 34, r: 12, t: 14, b: 28 };
     const pts = trend.map((item, i) => ({ ...item, x: P.l + (trend.length === 1 ? (W - P.l - P.r) / 2 : (i / (trend.length - 1)) * (W - P.l - P.r)), y: item.rate == null ? null : P.t + (1 - item.rate / 100) * (H - P.t - P.b) }));
     const withRate = pts.filter((p) => p.y != null);
-    if (!withRate.length) return <p className="py-10 text-center text-sm text-gray-400">{t("No classes were marked in this period.")}</p>;
+    if (!withRate.length) return <p className="py-6 sm:py-10 text-center text-sm text-gray-400">{t("No classes were marked in this period.")}</p>;
     const line = withRate.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     const area = `${line} L${withRate.at(-1).x.toFixed(1)},${H - P.b} L${withRate[0].x.toFixed(1)},${H - P.b} Z`;
     const ty = P.t + (1 - threshold / 100) * (H - P.t - P.b);
@@ -209,7 +209,7 @@ const Reports = () => {
             </div>
 
             {!report ? (
-                <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-14 sm:py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : (
                 <div className={`space-y-6 transition-opacity ${loading ? "opacity-50" : ""}`}>
                     <div className={`grid grid-cols-2 gap-4 ${report.money ? "lg:grid-cols-5 print:grid-cols-5" : "lg:grid-cols-4 print:grid-cols-4"}`}>
@@ -284,7 +284,7 @@ const Reports = () => {
                     {report.money && (
                         <div className="grid gap-6 lg:grid-cols-5 print:grid-cols-1">
                             <Section title={t("Money in and out")} text={t("Plan payments and course fees confirmed, and teacher salaries paid, by month.")} className="lg:col-span-3">
-                                {!report.money.months.length ? <p className="py-8 text-center text-sm text-gray-400">{t("No payments in this period.")}</p> : (
+                                {!report.money.months.length ? <p className="py-5 sm:py-8 text-center text-sm text-gray-400">{t("No payments in this period.")}</p> : (
                                     <div className="flex h-48 items-end gap-4">
                                         {report.money.months.map((m) => {
                                             const max = Math.max(1, ...report.money.months.flatMap((x) => [x.revenue, x.salaries]));
@@ -307,7 +307,7 @@ const Reports = () => {
                                 </div>
                             </Section>
                             <Section title={t("Revenue by method and plan")} className="lg:col-span-2">
-                                {!report.money.methods.length ? <p className="py-8 text-center text-sm text-gray-400">{t("No revenue in this period.")}</p> : (
+                                {!report.money.methods.length ? <p className="py-5 sm:py-8 text-center text-sm text-gray-400">{t("No revenue in this period.")}</p> : (
                                     <div className="space-y-6">
                                         <Bars items={report.money.methods.map((m) => ({ label: m.name, value: m.total }))} format={money} tone="from-emerald-600 to-teal-400" />
                                         <Bars items={report.money.plans.map((m) => ({ label: m.name, value: m.total }))} format={money} />

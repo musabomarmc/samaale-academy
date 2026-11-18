@@ -2,6 +2,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import { pipeline } from "stream/promises";
 import { fileURLToPath } from "url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -136,6 +137,10 @@ if (storageRelativeToProject === "" || (!storageRelativeToProject.startsWith(`..
 }
 export const ONLINE_VIDEO_DIR = path.join(VIDEO_STORAGE_DIR, "online");
 export const COURSE_VIDEO_DIR = path.join(VIDEO_STORAGE_DIR, "courses");
+// Lesson materials (documents, images, archives, software installers…) uploaded since materials could be large.
+// Older materials stay in back-end/uploads/lessons and keep working from there.
+export const MATERIAL_DIR = path.join(VIDEO_STORAGE_DIR, "materials");
+fs.mkdirSync(MATERIAL_DIR, { recursive: true });
 fs.mkdirSync(ONLINE_VIDEO_DIR, { recursive: true });
 fs.mkdirSync(COURSE_VIDEO_DIR, { recursive: true });
 export const VIDEO_RE = /^[a-f0-9-]{36}\.(mp4|webm)$/;
@@ -171,47 +176,99 @@ export const videoUpload = (folder) => (req, res, next) => {
     });
 };
 
-const LESSON_TYPES = {
-    "application/pdf": { ext: ".pdf", kind: "document" },
-    "application/msword": { ext: ".doc", kind: "document" },
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { ext: ".docx", kind: "document" },
-    "application/vnd.ms-powerpoint": { ext: ".ppt", kind: "document" },
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": { ext: ".pptx", kind: "document" },
-    "application/vnd.ms-excel": { ext: ".xls", kind: "document" },
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { ext: ".xlsx", kind: "document" }
+// Every file type a lesson material may be, by extension (browsers often send Office, design and installer files as
+// application/octet-stream, so the extension decides). The stored Content-Type always comes from this table.
+// kind: how the classroom shows it. software = an installer students run on their own device (see mayUploadSoftware).
+export const MATERIAL_TYPES = {
+    ".pdf": { mime: "application/pdf", kind: "document" },
+    ".doc": { mime: "application/msword", kind: "document" },
+    ".docx": { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", kind: "document" },
+    ".ppt": { mime: "application/vnd.ms-powerpoint", kind: "document" },
+    ".pptx": { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", kind: "document" },
+    ".xls": { mime: "application/vnd.ms-excel", kind: "document" },
+    ".xlsx": { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind: "document" },
+    ".odt": { mime: "application/vnd.oasis.opendocument.text", kind: "document" },
+    ".odp": { mime: "application/vnd.oasis.opendocument.presentation", kind: "document" },
+    ".ods": { mime: "application/vnd.oasis.opendocument.spreadsheet", kind: "document" },
+    ".txt": { mime: "text/plain; charset=utf-8", kind: "document" },
+    ".csv": { mime: "text/csv; charset=utf-8", kind: "document" },
+    ".jpg": { mime: "image/jpeg", kind: "image" },
+    ".jpeg": { mime: "image/jpeg", kind: "image" },
+    ".png": { mime: "image/png", kind: "image" },
+    ".webp": { mime: "image/webp", kind: "image" },
+    ".gif": { mime: "image/gif", kind: "image" },
+    ".zip": { mime: "application/zip", kind: "archive" },
+    ".rar": { mime: "application/vnd.rar", kind: "archive" },
+    ".7z": { mime: "application/x-7z-compressed", kind: "archive" },
+    ".psd": { mime: "image/vnd.adobe.photoshop", kind: "design" },
+    ".ai": { mime: "application/postscript", kind: "design" },
+    ".fig": { mime: "application/octet-stream", kind: "design" },
+    ".xd": { mime: "application/octet-stream", kind: "design" },
+    ".mp3": { mime: "audio/mpeg", kind: "audio" },
+    ".exe": { mime: "application/vnd.microsoft.portable-executable", kind: "software" },
+    ".msi": { mime: "application/x-msi", kind: "software" },
+    ".dmg": { mime: "application/x-apple-diskimage", kind: "software" },
+    ".pkg": { mime: "application/octet-stream", kind: "software" },
+    ".apk": { mime: "application/vnd.android.package-archive", kind: "software" },
+    ".deb": { mime: "application/vnd.debian.binary-package", kind: "software" },
+    ".appimage": { mime: "application/octet-stream", kind: "software" }
 };
-// Some browsers send Office files as application/octet-stream: fall back to the extension
-const BY_EXTENSION = Object.fromEntries(Object.entries(LESSON_TYPES).map(([mime, t]) => [t.ext, mime]));
-export const LESSON_LIMITS = { document: 25 }; // MB
+export const MATERIAL_KINDS = ["document", "image", "archive", "design", "audio", "software"];
+// A material's saved name: random UUID + one of the extensions above
+export const MATERIAL_RE = new RegExp(`^[a-f0-9-]{36}\\.(${Object.keys(MATERIAL_TYPES).map((e) => e.slice(1)).join("|")})$`);
+// Size limit for one material, in MB (installers can be several GB). MATERIAL_LIMIT_MB in .env, default 4 GB.
+export const MATERIAL_LIMIT_MB = Math.max(1, Number(process.env.MATERIAL_LIMIT_MB) || 4096);
+// Who may upload installers (a program runs with full access on the student's computer): admins, and teachers unless an
+// admin has turned it off for them (Admin → Teacher videos → Program installers; utils/videoAccess.js)
+export const mayUploadSoftware = (account) => account?.role === "admin" || (account?.role === "teacher" && account.teacher?.videoAccess?.programs !== false);
 
-const lessonType = (file) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    const mime = LESSON_TYPES[file.mimetype] ? file.mimetype : BY_EXTENSION[ext];
-    return mime ? { mime, ...LESSON_TYPES[mime] } : null;
+export const materialType = (originalName = "") => {
+    const ext = path.extname(String(originalName)).toLowerCase();
+    return MATERIAL_TYPES[ext] ? { ext, ...MATERIAL_TYPES[ext] } : null;
 };
 
-const lessonStorage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, LESSON_DIR),
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + lessonType(file).ext)
+const sha256Of = async (file) => {
+    const hash = crypto.createHash("sha256");
+    await pipeline(fs.createReadStream(file), hash);
+    return hash.digest("hex");
+};
+
+const materialMulter = multer({
+    storage: multer.diskStorage({
+        destination: (req, file, cb) => cb(null, MATERIAL_DIR),
+        filename: (req, file, cb) => cb(null, crypto.randomUUID() + materialType(file.originalname).ext)
+    }),
+    limits: { fileSize: MATERIAL_LIMIT_MB * MB, files: 1 },
+    fileFilter: (req, file, cb) => {
+        const type = materialType(file.originalname);
+        if (!type) return cb(new Error("This file type cannot be added to a lesson"));
+        if (type.kind === "software" && !mayUploadSoftware(req.account)) return cb(new Error("An admin has turned off program uploads for your account. Add the official download link instead."));
+        cb(null, true);
+    }
 });
 
-const lessonMulter = multer({
-    storage: lessonStorage,
-    limits: { fileSize: LESSON_LIMITS.document * MB, files: 1 },
-    fileFilter: (req, file, cb) => (lessonType(file) ? cb(null, true) : cb(new Error("Upload a PDF, Word, PowerPoint or Excel file")))
-});
+const sizeLabel = (mb) => (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
 
-// One material in the "file" field, up to 25MB (videos go through videoUpload). Sets req.lessonFile = { ...describeFile, kind }.
+// One material in the "file" field (videos go through videoUpload). Sets req.lessonFile = { filename, originalName, mimeType, size, kind, sha256 }.
+// The SHA-256 lets students check that a downloaded installer is exactly the file the academy uploaded.
 export const lessonUpload = (req, res, next) => {
-    lessonMulter.single("file")(req, res, (error) => {
+    materialMulter.single("file")(req, res, async (error) => {
         if (error) {
             if (req.file) fs.promises.unlink(req.file.path).catch(() => {});
-            return res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? `Documents must be ${LESSON_LIMITS.document}MB or smaller` : error.message });
+            return res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? `Each file must be ${sizeLabel(MATERIAL_LIMIT_MB)} or smaller` : error.message });
         }
         if (!req.file) return res.status(400).json({ success: false, message: "Choose a file to upload" });
-        const type = lessonType(req.file);
-        req.lessonFile = { filename: req.file.filename, originalName: req.file.originalname.slice(0, 200), mimeType: type.mime, size: req.file.size, kind: type.kind };
-        next();
+        try {
+            const type = materialType(req.file.originalname);
+            req.lessonFile = {
+                filename: req.file.filename, originalName: req.file.originalname.slice(0, 200), mimeType: type.mime, size: req.file.size,
+                kind: type.kind, sha256: await sha256Of(req.file.path)
+            };
+            next();
+        } catch (failure) {
+            fs.promises.unlink(req.file.path).catch(() => {});
+            next(failure);
+        }
     });
 };
 

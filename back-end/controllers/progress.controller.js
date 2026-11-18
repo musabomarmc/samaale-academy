@@ -1,6 +1,7 @@
 import progressTable from "../models/progress.model.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { serverError } from "../utils/http.js";
+import { isCourseLesson } from "../utils/selfPacedCourses.js";
 
 
 const LESSON_ID_RE = /^[a-z0-9-]{1,100}$/i;
@@ -13,6 +14,10 @@ export const validateTarget = (req, res, next) => {
     }
     if (lessonId !== undefined && !LESSON_ID_RE.test(lessonId)) {
         return res.status(400).json({ success: false, message: "Invalid lesson id" });
+    }
+    // only real lessons of the course can be marked done (un-marking an old id is always allowed)
+    if (lessonId !== undefined && req.method !== "DELETE" && !isCourseLesson(course, lessonId)) {
+        return res.status(404).json({ success: false, message: "Lesson not found" });
     }
     next();
 };
@@ -68,7 +73,7 @@ export const uncomplete_lesson = async (req, res) => {
 export const set_last_lesson = async (req, res) => {
     const { course } = req.params;
     const { lessonId } = req.body;
-    if (!LESSON_ID_RE.test(lessonId || "")) {
+    if (!LESSON_ID_RE.test(lessonId || "") || !isCourseLesson(course, lessonId)) {
         return res.status(400).json({ success: false, message: "Invalid lesson id" });
     }
     try {

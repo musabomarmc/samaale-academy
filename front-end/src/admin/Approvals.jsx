@@ -186,9 +186,9 @@ const Approvals = () => {
             )}
 
             {pending === null ? (
-                <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : pending.length === 0 ? (
-                <p className="text-center text-gray-500 dark:text-gray-400 py-16">{t("Nothing waiting for review.")}</p>
+                <p className="text-center text-gray-500 dark:text-gray-400 py-10 sm:py-16">{t("Nothing waiting for review.")}</p>
             ) : (
                 <div className="space-y-4">
                     {pending.map((u) => <PendingCard key={u._id} user={u} onReview={review} />)}

@@ -4,6 +4,7 @@ import { WebSocketServer } from "ws";
 import * as mediasoup from "mediasoup";
 import userTable from "../models/auth.model.js";
 import { signedInAccount } from "../middleware/auth.middleware.js";
+import { trustedOrigin } from "../middleware/security.js";
 import { liveRoomAccess, markLiveStarted, markLiveEnded, recordRoomVisit } from "../controllers/onlineLive.controller.js";
 
 // The live room of the Online program: our own video classes, no Zoom or Google Meet.
@@ -55,6 +56,21 @@ const listenInfos = () => {
         ? [{ ip: process.env.LIVE_LISTEN_IP || "0.0.0.0", announcedAddress: announced }]
         : [{ ip: "127.0.0.1" }, ...Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => ({ ip: i.address }))];
     return base.flatMap((info) => [{ protocol: "udp", ...info }, { protocol: "tcp", ...info }]);
+};
+
+// TURN relay for learners whose network blocks direct connections (strict mobile or office networks).
+// LIVE_TURN_URLS: comma-separated, e.g. "turn:turn.samaaleacademy.com:3478,turns:turn.samaaleacademy.com:5349".
+// With LIVE_TURN_SECRET (coturn "use-auth-secret"), each person gets a password valid for 12 hours, so no lasting
+// password is ever sent to browsers. Otherwise LIVE_TURN_USERNAME / LIVE_TURN_CREDENTIAL are sent as they are.
+const iceServers = (peerId) => {
+    const urls = String(process.env.LIVE_TURN_URLS || "").split(",").map((u) => u.trim()).filter(Boolean);
+    if (!urls.length) return undefined;
+    const secret = process.env.LIVE_TURN_SECRET;
+    if (secret) {
+        const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:${peerId}`;
+        return [{ urls, username, credential: crypto.createHmac("sha1", secret).update(username).digest("base64") }];
+    }
+    return [{ urls, username: process.env.LIVE_TURN_USERNAME, credential: process.env.LIVE_TURN_CREDENTIAL }];
 };
 
 const getRoom = async (classId) => {
@@ -114,7 +130,8 @@ const handlers = {
         });
         transport.appData = { peerId: peer.id, direction };
         peer.transports.set(transport.id, transport);
-        return { id: transport.id, iceParameters: transport.iceParameters, iceCandidates: transport.iceCandidates, dtlsParameters: transport.dtlsParameters };
+        const ice = iceServers(peer.id);
+        return { id: transport.id, iceParameters: transport.iceParameters, iceCandidates: transport.iceCandidates, dtlsParameters: transport.dtlsParameters, ...(ice && { iceServers: ice }) };
     },
 
     async connectTransport(room, peer, { transportId, dtlsParameters }) {
@@ -306,11 +323,7 @@ export const attachLiveServer = (httpServer) => {
         if (url.pathname !== "/ws/live") return socket.destroy();
         // only pages of this site may open it (the sign-in cookie would otherwise work from any website)
         const origin = req.headers.origin;
-        if (origin) {
-            let same = false;
-            try { same = new URL(origin).host === req.headers.host; } catch { /* bad origin */ }
-            if (!same) return socket.destroy();
-        }
+        if (origin && !trustedOrigin(req, origin)) return socket.destroy();
         const account = await signedInAccount(req).catch(() => null);
         if (!account) {
             socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");

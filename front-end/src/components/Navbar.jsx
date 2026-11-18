@@ -1,13 +1,13 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-    BookOpen, ChevronDown, Code2, Palette, Briefcase, Menu, X, Sun, Moon, LayoutDashboard, BarChart3,
+    BookOpen, ChevronDown, Menu, X, Sun, Moon, LayoutDashboard, BarChart3,
     GraduationCap, User, Settings, LogOut, ShieldCheck, Crown, Wallet, Scale, Bell, Megaphone,
-    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight
+    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight, Ellipsis, KeyRound, Clapperboard, MapPin
 } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { useTheme } from "../context/theme.context.jsx";
-import { dashboardPath, displayName, roleLabel } from "../utils/roles.js";
+import { dashboardPath, displayName, roleLabel, adminCan } from "../utils/roles.js";
 import Avatar from "./Avatar.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 import LanguageToggle from "./LanguageToggle.jsx";
@@ -16,11 +16,10 @@ import { onlineSections } from "../online/onlineSections.js";
 import { offlineSections } from "../offline/offlineSections.js";
 import { useT, tr } from "../i18n/online.js";
 
-const COURSE_LINKS = [
+// Self-paced courses for everyone: the catalog (its category filter is on the page itself) and the learner's own courses
+const browseLinks = (user) => [
     { to: "/courses", get label() { return tr("All courses"); }, Icon: BookOpen },
-    { to: "/courses/programming", get label() { return tr("Programming"); }, Icon: Code2 },
-    { to: "/courses/design", get label() { return tr("Web design"); }, Icon: Palette },
-    { to: "/courses/business", get label() { return tr("Business"); }, Icon: Briefcase }
+    ...(user ? [{ to: "/my-courses", get label() { return tr("My learning"); }, Icon: GraduationCap }] : [])
 ];
 
 const MAIN_LINKS = [
@@ -46,15 +45,27 @@ const useDismiss = (open, close) => {
     return ref;
 };
 
-const linkClass = ({ isActive }) =>
-    `px-3 xl:px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
-        isActive
-            ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60"
-            : "text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/60"
+// Desktop tabs: icon over label. The current page is a filled tab rising from the bottom edge of the bar.
+const tabClass = (active, open = false) =>
+    `flex h-[3.25rem] flex-col items-center justify-center gap-1 rounded-t-2xl px-3 2xl:px-4 text-[13px] font-medium leading-none whitespace-nowrap transition-colors ${
+        active
+            ? "bg-gradient-to-b from-blue-600 to-indigo-600 text-white shadow-[0_-8px_20px_-10px_rgba(37,99,235,0.7)]"
+            : open
+                ? "text-blue-600 dark:text-blue-400 bg-gray-100/80 dark:bg-gray-800/60"
+                : "text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/60"
     }`;
+const linkClass = ({ isActive }) => tabClass(isActive);
 
-const menuItemClass =
-    "flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors";
+const TabLabel = ({ Icon, label, open }) => (
+    <>
+        <Icon className="h-5 w-5" strokeWidth={2} aria-hidden />
+        <span className="inline-flex items-center gap-1">
+            {label}
+            {open !== undefined && <ChevronDown className={`h-3 w-3 opacity-70 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />}
+        </span>
+    </>
+);
+
 
 const TONES = {
     blue: "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400",
@@ -63,6 +74,44 @@ const TONES = {
     gray: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300",
     red: "bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400"
 };
+
+// Desktop dropdowns: a light card with roomy rows; each row has a soft coloured icon chip, and an arrow slides in on hover
+const CHIPS = [
+    "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
+    "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
+    "bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400",
+    "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400",
+    "bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400",
+    "bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400",
+    "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
+    "bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400"
+];
+
+const dropRowClass =
+    "group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm font-medium text-gray-700 transition-colors duration-200 " +
+    "hover:bg-gray-50 hover:text-gray-900 focus-visible:bg-gray-50 focus-visible:outline-none dark:text-gray-200 dark:hover:bg-white/5 dark:hover:text-white dark:focus-visible:bg-white/5";
+
+const DropPanel = ({ align = "left", width = "w-72", columns = 1, children }) => (
+    <div className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full z-50 mt-2 ${width} max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200/70 bg-white p-2 shadow-2xl shadow-gray-900/10 dark:border-gray-800 dark:bg-gray-900 dark:shadow-black/50 animate-fade-in`}>
+        <div className={columns === 2 ? "grid grid-cols-2 gap-x-1 gap-y-0.5" : "space-y-0.5"}>{children}</div>
+    </div>
+);
+
+const DropItem = ({ to, Icon, label, i = 0, badge }) => (
+    <NavLink to={to} end className={({ isActive }) => `${dropRowClass} ${isActive ? "!bg-blue-50 !text-blue-700 dark:!bg-blue-500/10 dark:!text-blue-300" : ""}`}>
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110 ${CHIPS[i % CHIPS.length]}`}>
+            <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
+        </span>
+        <span className="flex-1 truncate">{label}</span>
+        {badge || <ChevronRight className="h-4 w-4 shrink-0 -translate-x-1 text-gray-300 opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:opacity-100 dark:text-gray-600" aria-hidden />}
+    </NavLink>
+);
+
+const DropHeading = ({ children }) => (
+    <p className="col-span-full px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 first:pt-1.5 dark:text-gray-500">{children}</p>
+);
+
+const DropDivider = () => <div className="col-span-full my-1 h-px bg-gray-100 dark:bg-gray-800" />;
 
 const SoonBadge = ({ children }) => (
     <span className="rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[10px] font-semibold text-gray-500 dark:text-gray-400">
@@ -134,10 +183,10 @@ const Navbar = () => {
 
     const [mobileOpen, setMobileOpen] = useState(false);
     const [mobileGroup, setMobileGroup] = useState(null);
-    const [coursesOpen, setCoursesOpen] = useState(false);
     const [onlineOpen, setOnlineOpen] = useState(false);
     const [offlineOpen, setOfflineOpen] = useState(false);
     const [userOpen, setUserOpen] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
     const [lastPath, setLastPath] = useState(pathname);
     const [scrolled, setScrolled] = useState(false);
 
@@ -145,20 +194,26 @@ const Navbar = () => {
     if (pathname !== lastPath) {
         setLastPath(pathname);
         setMobileOpen(false);
-        setCoursesOpen(false);
         setOnlineOpen(false);
         setOfflineOpen(false);
         setUserOpen(false);
+        setMoreOpen(false);
     }
 
-    const coursesRef = useDismiss(coursesOpen, () => setCoursesOpen(false));
     const onlineRef = useDismiss(onlineOpen, () => setOnlineOpen(false));
     // The Online program's sections for this visitor's role (see pages/online/onlineSections.js)
     const online = onlineSections(user);
     // Self-paced courses for teachers and admins (see pages/offline/offlineSections.js)
     const offline = offlineSections(user);
+    const browse = browseLinks(user);
     const offlineRef = useDismiss(offlineOpen, () => setOfflineOpen(false));
     const userRef = useDismiss(userOpen, () => setUserOpen(false));
+    const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
+    const moreLinks = [
+        ...MAIN_LINKS.filter(({ to }) => to !== "/pricing").map(({ to, label, Icon }) => ({ to, label: t(label), Icon })),
+        ...(adminCan(user, "ads") ? [{ to: "/admin/ads", label: t("Advertising"), Icon: Megaphone }] : [])
+    ];
+    const moreActive = moreLinks.some(({ to }) => pathname.startsWith(to));
 
     // Subtle shadow once the page is scrolled
     useEffect(() => {
@@ -183,7 +238,7 @@ const Navbar = () => {
 
     // Close the drawer if the screen grows to desktop size
     useEffect(() => {
-        const mq = window.matchMedia("(min-width: 1024px)");
+        const mq = window.matchMedia("(min-width: 1280px)");
         const onChange = (e) => e.matches && setMobileOpen(false);
         mq.addEventListener("change", onChange);
         return () => mq.removeEventListener("change", onChange);
@@ -191,9 +246,8 @@ const Navbar = () => {
 
     const openMobile = () => {
         // Expand the group that contains the current page
-        if (pathname.startsWith("/courses")) setMobileGroup("courses");
-        else if (pathname.startsWith("/online")) setMobileGroup("online");
-        else if (pathname.startsWith("/offline")) setMobileGroup("offline");
+        if (pathname.startsWith("/online")) setMobileGroup("online");
+        else if (pathname.startsWith("/courses") || pathname.startsWith("/offline")) setMobileGroup("offline");
         else setMobileGroup(null);
         setMobileOpen(true);
     };
@@ -204,9 +258,30 @@ const Navbar = () => {
         navigate("/");
     };
 
-    const coursesActive = pathname.startsWith("/courses");
+    // "Offline courses" covers the self-paced catalog (/courses) and the self-paced staff pages (/offline)
+    const offlineActive = pathname.startsWith("/courses") || pathname.startsWith("/offline");
     const isAdmin = user?.role === "admin";
     const showPlan = user && !["teacher", "admin"].includes(user.role);
+    // Desktop account menu
+    const accountLinks = user ? [
+        { to: dashboardPath(user), label: t("Dashboard"), Icon: LayoutDashboard },
+        { to: "/my-courses", label: t("My learning"), Icon: GraduationCap },
+        ...(showPlan ? [{ to: "/my-plan", label: t("My plan"), Icon: Crown }] : []),
+        ...(isAdmin ? [
+            ["users", "/admin/users", "Manage users", Users],
+            ["admins", "/admin/roles", "Roles & permissions", KeyRound],
+            ["teachers", "/admin/teacher-videos", "Teacher videos", Clapperboard],
+            ["approvals", "/admin/approvals", "Approvals", ShieldCheck],
+            ["payments", "/admin/payments", "Payments", Wallet],
+            ["finance", "/admin/finance", "Finance report", BarChart3],
+            ["legal", "/admin/legal", "Legal pages", Scale],
+            ["settings", "/admin/contact-page", "Contact page", MapPin],
+            ["ads", "/admin/ads", "Advertising", Megaphone]
+        ].filter(([area]) => adminCan(user, area)).map(([, to, label, Icon]) => ({ to, label: t(label), Icon })) : []),
+        { to: "/notifications", label: t("Notifications"), Icon: Bell },
+        { to: "/profile", label: t("Profile"), Icon: User },
+        { to: "/settings", label: t("Settings"), Icon: Settings }
+    ] : [];
 
     return (
         <>
@@ -215,8 +290,8 @@ const Navbar = () => {
                     scrolled ? "shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)]" : ""
                 }`}
             >
-                <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
+                <div className="max-w-7xl 2xl:max-w-[90rem] mx-auto px-3 sm:px-6 lg:px-8">
+                    <div className="flex items-center justify-between h-14 sm:h-16 gap-2 xl:gap-4">
                         <Link to="/" className="group flex items-center gap-2 shrink-0" aria-label={t("Samaale Academy home")}>
                             <img src={LogoMark} alt="" width="44" height="44" className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
                             <span className="flex flex-col leading-none">
@@ -226,28 +301,8 @@ const Navbar = () => {
                         </Link>
 
                         {/* Desktop navigation */}
-                        <nav aria-label={t("Main")} className="hidden lg:flex items-center gap-0.5 xl:gap-1">
-                            <NavLink to="/" end className={linkClass}>{t("Home")}</NavLink>
-
-                            <div ref={coursesRef} className="relative">
-                                <button
-                                    type="button"
-                                    aria-expanded={coursesOpen}
-                                    onClick={() => setCoursesOpen(!coursesOpen)}
-                                    className={`${linkClass({ isActive: coursesActive || coursesOpen })} inline-flex items-center gap-1.5`}
-                                >{t("Courses")} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${coursesOpen ? "rotate-180" : ""}`} />
-                                </button>
-                                {coursesOpen && (
-                                    <div className="absolute left-0 top-full mt-2 w-56 p-1.5 bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 animate-fade-in">
-                                        {COURSE_LINKS.map(({ to, label, Icon }) => (
-                                            <Link key={to} to={to} className={menuItemClass}>
-                                                <span className={`p-1.5 rounded-lg ${TONES.blue}`}><Icon className="h-3.5 w-3.5" /></span>
-                                                {t(label)}
-                                            </Link>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                        <nav aria-label={t("Main")} className="hidden xl:flex min-w-0 self-stretch items-end gap-0.5 2xl:gap-1">
+                            <NavLink to="/" end className={linkClass}><TabLabel Icon={Home} label={t("Home")} /></NavLink>
 
                             {online.length > 0 && (
                                 <div ref={onlineRef} className="relative">
@@ -255,47 +310,58 @@ const Navbar = () => {
                                         type="button"
                                         aria-expanded={onlineOpen}
                                         onClick={() => setOnlineOpen(!onlineOpen)}
-                                        className={`${linkClass({ isActive: pathname.startsWith("/online") || onlineOpen })} inline-flex items-center gap-1.5`}
-                                    >{t("Online")} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${onlineOpen ? "rotate-180" : ""}`} />
+                                        className={tabClass(pathname.startsWith("/online"), onlineOpen)}
+                                    ><TabLabel Icon={Wifi} label={t("Online courses")} open={onlineOpen} />
                                     </button>
                                     {onlineOpen && (
-                                        <div className="absolute left-0 top-full mt-2 w-64 p-1.5 bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 animate-fade-in">
-                                            {online.map(({ key, to, label, Icon, part }) => (
-                                                <Link key={key} to={to} className={menuItemClass}>
-                                                    <span className={`p-1.5 rounded-lg ${TONES.emerald}`}><Icon className="h-3.5 w-3.5" /></span>
-                                                    <span className="flex-1">{t(label)}</span>
-                                                    {part && <SoonBadge>{t("Soon")}</SoonBadge>}
-                                                </Link>
+                                        <DropPanel width={online.length > 7 ? "w-[32rem]" : "w-72"} columns={online.length > 7 ? 2 : 1}>
+                                            {online.map(({ key, to, label, Icon, part }, i) => (
+                                                <DropItem key={key} to={to} Icon={Icon} label={t(label)} i={i} badge={part && <SoonBadge>{t("Soon")}</SoonBadge>} />
                                             ))}
-                                        </div>
+                                        </DropPanel>
                                     )}
                                 </div>
                             )}
 
-                            {offline.length > 0 && (
-                                <div ref={offlineRef} className="relative">
+                            <div ref={offlineRef} className="relative">
                                     <button
                                         type="button"
                                         aria-expanded={offlineOpen}
                                         onClick={() => setOfflineOpen(!offlineOpen)}
-                                        className={`${linkClass({ isActive: pathname.startsWith("/offline") || offlineOpen })} inline-flex items-center gap-1.5`}
-                                    >{t("Offline")} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${offlineOpen ? "rotate-180" : ""}`} />
+                                        className={tabClass(offlineActive, offlineOpen)}
+                                    ><TabLabel Icon={School} label={t("Offline courses")} open={offlineOpen} />
                                     </button>
                                     {offlineOpen && (
-                                        <div className="absolute left-0 top-full mt-2 w-64 p-1.5 bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 animate-fade-in">
-                                            {offline.map(({ key, to, label, Icon }) => (
-                                                <Link key={key} to={to} className={menuItemClass}>
-                                                    <span className={`p-1.5 rounded-lg ${TONES.violet}`}><Icon className="h-3.5 w-3.5" /></span>
-                                                    <span className="flex-1">{t(label)}</span>
-                                                </Link>
-                                            ))}
-                                        </div>
+                                        <DropPanel>
+                                            {offline.length > 0 && <DropHeading>{t("Learn")}</DropHeading>}
+                                            {browse.map(({ to, label, Icon }, i) => <DropItem key={to} to={to} Icon={Icon} label={t(label)} i={i} />)}
+                                            {offline.length > 0 && (
+                                                <>
+                                                    <DropHeading>{t("Manage")}</DropHeading>
+                                                    {offline.map(({ key, to, label, Icon }, i) => <DropItem key={key} to={to} Icon={Icon} label={t(label)} i={i + 2} />)}
+                                                </>
+                                            )}
+                                        </DropPanel>
                                     )}
                                 </div>
-                            )}
 
-                            {isAdmin && <NavLink to="/admin/ads" className={linkClass}>{t("Advertising")}</NavLink>}
-                            {MAIN_LINKS.map(({ to, label }) => <NavLink key={to} to={to} className={linkClass}>{t(label)}</NavLink>)}
+                            <NavLink to="/pricing" className={linkClass}><TabLabel Icon={Tag} label={t("Pricing")} /></NavLink>
+
+                            {/* Less-used links live under "More" so the bar fits in every language */}
+                            <div ref={moreRef} className="relative">
+                                <button
+                                    type="button"
+                                    aria-expanded={moreOpen}
+                                    onClick={() => setMoreOpen(!moreOpen)}
+                                    className={tabClass(moreActive, moreOpen)}
+                                ><TabLabel Icon={Ellipsis} label={t("More")} open={moreOpen} />
+                                </button>
+                                {moreOpen && (
+                                    <DropPanel align="right" width="w-64">
+                                        {moreLinks.map(({ to, label, Icon }, i) => <DropItem key={to} to={to} Icon={Icon} label={label} i={i + 1} />)}
+                                    </DropPanel>
+                                )}
+                            </div>
                         </nav>
 
                         {/* Right side */}
@@ -314,11 +380,11 @@ const Navbar = () => {
                                 <>
                                     <NotificationBell />
                                     <Link to={dashboardPath(user)}
-                                        className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition">
+                                        className="hidden 2xl:inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-xl text-sm font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition">
                                         <LayoutDashboard className="h-4 w-4" /> {t("Dashboard")}</Link>
 
                                     {/* Desktop account menu (mobile uses the drawer) */}
-                                    <div ref={userRef} className="relative hidden lg:block">
+                                    <div ref={userRef} className="relative hidden xl:block">
                                         <button
                                             type="button"
                                             aria-expanded={userOpen}
@@ -329,34 +395,21 @@ const Navbar = () => {
                                             <Avatar user={user} size="sm" />
                                         </button>
                                         {userOpen && (
-                                            <div className="absolute right-0 top-full mt-2 w-64 p-1.5 bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 animate-fade-in">
-                                                <div className="flex items-center gap-3 px-3 py-3 border-b border-gray-100 dark:border-gray-800 mb-1">
+                                            <DropPanel align="right">
+                                                <div className="mb-1 flex items-center gap-3 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 px-3 py-3 dark:from-blue-500/10 dark:to-indigo-500/10">
                                                     <Avatar user={user} size="md" />
                                                     <div className="min-w-0">
                                                         <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{displayName(user)}</p>
                                                         <p className="text-xs text-gray-500 dark:text-gray-400">{roleLabel(user)}</p>
                                                     </div>
                                                 </div>
-                                                <Link to={dashboardPath(user)} className={menuItemClass}><LayoutDashboard className="h-4 w-4" /> {t("Dashboard")}</Link>
-                                                <Link to="/my-courses" className={menuItemClass}><GraduationCap className="h-4 w-4" /> {t("My learning")}</Link>
-                                                {showPlan && <Link to="/my-plan" className={menuItemClass}><Crown className="h-4 w-4" /> {t("My plan")}</Link>}
-                                                {isAdmin && (
-                                                    <>
-                                                        <Link to="/admin/users" className={menuItemClass}><Users className="h-4 w-4" /> {t("Manage users")}</Link>
-                                                        <Link to="/admin/approvals" className={menuItemClass}><ShieldCheck className="h-4 w-4" /> {t("Approvals")}</Link>
-                                                        <Link to="/admin/payments" className={menuItemClass}><Wallet className="h-4 w-4" /> {t("Payments")}</Link>
-                                                        <Link to="/admin/finance" className={menuItemClass}><BarChart3 className="h-4 w-4" /> {t("Finance report")}</Link>
-                                                        <Link to="/admin/legal" className={menuItemClass}><Scale className="h-4 w-4" /> {t("Legal pages")}</Link>
-                                                        <Link to="/admin/ads" className={menuItemClass}><Megaphone className="h-4 w-4" /> {t("Advertising")}</Link>
-                                                    </>
-                                                )}
-                                                <Link to="/notifications" className={menuItemClass}><Bell className="h-4 w-4" /> {t("Notifications")}</Link>
-                                                <Link to="/profile" className={menuItemClass}><User className="h-4 w-4" /> {t("Profile")}</Link>
-                                                <Link to="/settings" className={menuItemClass}><Settings className="h-4 w-4" /> {t("Settings")}</Link>
-                                                <div className="border-t border-gray-100 dark:border-gray-800 my-1" />
-                                                <button type="button" onClick={signOut} className={`${menuItemClass} w-full text-red-600 dark:text-red-400`}>
-                                                    <LogOut className="h-4 w-4" /> {t("Sign out")}</button>
-                                            </div>
+                                                {accountLinks.map(({ to, label, Icon }, i) => <DropItem key={to} to={to} Icon={Icon} label={label} i={i} />)}
+                                                <DropDivider />
+                                                <button type="button" onClick={signOut} className={`${dropRowClass} hover:!bg-red-50 hover:!text-red-600 dark:hover:!bg-red-500/10 dark:hover:!text-red-400`}>
+                                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600 transition-transform duration-200 group-hover:scale-110 dark:bg-red-500/10 dark:text-red-400"><LogOut className="h-4 w-4" aria-hidden /></span>
+                                                    <span className="flex-1">{t("Sign out")}</span>
+                                                </button>
+                                            </DropPanel>
                                         )}
                                     </div>
                                 </>
@@ -373,7 +426,7 @@ const Navbar = () => {
                                 aria-expanded={mobileOpen}
                                 aria-controls="mobile-drawer"
                                 aria-label={t("Toggle menu")}
-                                className="lg:hidden grid h-10 w-10 place-items-center rounded-xl text-gray-700 dark:text-gray-200 bg-gray-100/80 dark:bg-gray-800/70 hover:bg-gray-200/80 dark:hover:bg-gray-800 active:scale-95 transition"
+                                className="xl:hidden grid h-10 w-10 place-items-center rounded-xl text-gray-700 dark:text-gray-200 bg-gray-100/80 dark:bg-gray-800/70 hover:bg-gray-200/80 dark:hover:bg-gray-800 active:scale-95 transition"
                             >
                                 <Menu className="h-5 w-5" />
                             </button>
@@ -384,7 +437,7 @@ const Navbar = () => {
 
             {/* Mobile drawer — rendered outside <header> so backdrop-blur doesn't trap its fixed positioning */}
             <div
-                className={`fixed inset-0 z-[60] lg:hidden ${
+                className={`fixed inset-0 z-[60] xl:hidden ${
                     mobileOpen ? "visible" : "invisible pointer-events-none [transition:visibility_0s_linear_0.3s]"
                 }`}
             >
@@ -447,14 +500,8 @@ const Navbar = () => {
                         <div className="space-y-1">
                             <MobileRow to="/" end label={t("Home")} Icon={Home} tone="blue" />
 
-                            <MobileGroup id="courses" openId={mobileGroup} setOpenId={setMobileGroup} title={t("Courses")} Icon={BookOpen} tone="blue" active={coursesActive}>
-                                {COURSE_LINKS.map(({ to, label, Icon }) => (
-                                    <MobileRow key={to} to={to} end label={t(label)} Icon={Icon} tone="blue" />
-                                ))}
-                            </MobileGroup>
-
                             {online.length > 0 && (
-                                <MobileGroup id="online" openId={mobileGroup} setOpenId={setMobileGroup} title={t("Online")} Icon={Wifi} tone="emerald" active={pathname.startsWith("/online")}>
+                                <MobileGroup id="online" openId={mobileGroup} setOpenId={setMobileGroup} title={t("Online courses")} Icon={Wifi} tone="emerald" active={pathname.startsWith("/online")}>
                                     {online.map(({ key, to, label, Icon, part }) => (
                                         <MobileRow
                                             key={key}
@@ -468,13 +515,14 @@ const Navbar = () => {
                                 </MobileGroup>
                             )}
 
-                            {offline.length > 0 && (
-                                <MobileGroup id="offline" openId={mobileGroup} setOpenId={setMobileGroup} title={t("Offline")} Icon={School} tone="violet" active={pathname.startsWith("/offline")}>
-                                    {offline.map(({ key, to, label, Icon }) => (
-                                        <MobileRow key={key} to={to} end label={t(label)} Icon={Icon || School} tone="violet" />
-                                    ))}
-                                </MobileGroup>
-                            )}
+                            <MobileGroup id="offline" openId={mobileGroup} setOpenId={setMobileGroup} title={t("Offline courses")} Icon={School} tone="violet" active={offlineActive}>
+                                {browse.map(({ to, label, Icon }) => (
+                                    <MobileRow key={to} to={to} end label={t(label)} Icon={Icon} tone="blue" />
+                                ))}
+                                {offline.map(({ key, to, label, Icon }) => (
+                                    <MobileRow key={key} to={to} end label={t(label)} Icon={Icon || School} tone="violet" />
+                                ))}
+                            </MobileGroup>
 
                             {MAIN_LINKS.map(({ to, label, Icon }) => (
                                 <MobileRow key={to} to={to} label={t(label)} Icon={Icon} />
@@ -486,12 +534,12 @@ const Navbar = () => {
                             <>
                                 <SectionLabel>{t("Admin")}</SectionLabel>
                                 <div className="space-y-1">
-                                    <MobileRow to="/admin/users" label={t("Manage users")} Icon={Users} />
-                                    <MobileRow to="/admin/approvals" label={t("Approvals")} Icon={ShieldCheck} />
-                                    <MobileRow to="/admin/payments" label={t("Payments")} Icon={Wallet} />
-                                    <MobileRow to="/admin/finance" label={t("Finance report")} Icon={BarChart3} />
-                                    <MobileRow to="/admin/legal" label={t("Legal pages")} Icon={Scale} />
-                                    <MobileRow to="/admin/ads" label={t("Advertising")} Icon={Megaphone} />
+                                    {adminCan(user, "users") && <MobileRow to="/admin/users" label={t("Manage users")} Icon={Users} />}
+                                    {adminCan(user, "approvals") && <MobileRow to="/admin/approvals" label={t("Approvals")} Icon={ShieldCheck} />}
+                                    {adminCan(user, "payments") && <MobileRow to="/admin/payments" label={t("Payments")} Icon={Wallet} />}
+                                    {adminCan(user, "finance") && <MobileRow to="/admin/finance" label={t("Finance report")} Icon={BarChart3} />}
+                                    {adminCan(user, "legal") && <MobileRow to="/admin/legal" label={t("Legal pages")} Icon={Scale} />}
+                                    {adminCan(user, "ads") && <MobileRow to="/admin/ads" label={t("Advertising")} Icon={Megaphone} />}
                                 </div>
                             </>
                         )}

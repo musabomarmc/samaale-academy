@@ -1,12 +1,7 @@
-import { Code2, Zap, Monitor, Layout, Smartphone, Atom } from 'lucide-react';
 import { tr, verbatim } from "../i18n/online.js";
 import { iconFor } from "../components/techIcons.js";
 
-// Logos live in public/images/courses. A course without an image shows its icon instead.
-// Lightweight catalog used by the home page, /courses, /instructors and dashboards.
-// It does not import the lesson files, so these pages stay fast.
-// When you add lessons to a course, update `lessons` / `minutes` here too
-// (they mirror the course's courseData.js).
+// The self-paced catalog used by the home page, /courses, /instructors and the dashboards.
 
 export const CATEGORIES = [
     {
@@ -23,110 +18,30 @@ export const CATEGORIES = [
     }
 ];
 
-export const LEAD_INSTRUCTOR = {
-    name: "Musab Omar Abdulle",
-    get title() { return tr("Lead instructor · Full-stack developer"); },
-    bio: "Musab builds and teaches modern JavaScript — from the browser to the server to mobile — with a focus on shipping real projects.",
-    image: "/images/musabOmar.png"
+// The categories come from the server (admins add, rename and delete them); the list above shows until they load
+// true once the added categories have loaded (pages wait for it before calling a category unknown)
+export let categoriesReady = false;
+export const registerCategories = (list = []) => {
+    CATEGORIES.splice(0, CATEGORIES.length, ...list.map((c) => ({ id: c.id, get label() { return tr(c.label); }, name: c.label })));
 };
+export const loadCategories = () =>
+    fetch("/api/offline/categories").then((r) => r.json()).then((res) => {
+        categoriesReady = true;
+        if (res.success) {
+            registerCategories(res.data);
+            listeners.forEach((fn) => fn());
+        }
+    }).catch(() => { categoriesReady = true; });
 
-export const courses = [
-    {
-        id: "reactjs",
-        courseName: "React.js",
-        courseDescription: "Learn React from scratch and build dynamic web applications.",
-        courseImage: "/images/courses/React js.png",
-        courseLink: "/reactjs-course",
-        icon: Atom,
-        color: "blue",
-        category: "programming",
-        get level() { return tr("Beginner to advanced"); },
-        lessons: 17,
-        minutes: 380,
-        instructor: LEAD_INSTRUCTOR.name
-    },
-    {
-        id: "react-native",
-        courseName: "React Native",
-        courseDescription: "Build native mobile apps for Android and iOS using React and Expo.",
-        courseImage: "/images/courses/ReactNative.png",
-        courseLink: "/react-native-course",
-        icon: Smartphone,
-        color: "purple",
-        category: "programming",
-        get level() { return tr("Intermediate"); },
-        lessons: 12,
-        minutes: 190,
-        instructor: LEAD_INSTRUCTOR.name
-    },
-    {
-        id: "nodejs",
-        courseName: "Node.js",
-        courseDescription: "Learn how JavaScript runs on the server and build APIs backed by MongoDB.",
-        courseImage: "/images/courses/node js.png",
-        courseLink: "/nodejs-course",
-        icon: Zap,
-        color: "green",
-        category: "programming",
-        get level() { return tr("Beginner to advanced"); },
-        lessons: 6,
-        minutes: 155,
-        instructor: LEAD_INSTRUCTOR.name
-    },
-    {
-        id: "javascript",
-        courseName: "JavaScript",
-        courseDescription: "Build a durable JavaScript foundation, then turn it into real browser projects.",
-        courseImage: "/images/courses/javascript.png",
-        courseLink: "/javascript-course",
-        icon: Layout,
-        color: "yellow",
-        category: "programming",
-        get level() { return tr("Beginner to advanced"); },
-        lessons: 9,
-        minutes: 238,
-        instructor: LEAD_INSTRUCTOR.name
-    },
-    {
-        id: "python",
-        courseName: "Python",
-        courseDescription: "Master Python programming from basics to advanced concepts.",
-        courseImage: "/images/courses/python-code.png",
-        icon: Code2,
-        color: "teal",
-        category: "programming",
-        get level() { return tr("Beginner"); },
-        comingSoon: true
-    },
-    {
-        id: "html-css",
-        courseName: "HTML & CSS",
-        courseDescription: "Learn HTML, CSS and JavaScript from scratch and build modern, interactive websites that work on any screen. Finish with real projects for your portfolio.",
-        courseImage: "/images/courses/html_css_js.png",
-        icon: Monitor,
-        color: "orange",
-        category: "design",
-        get level() { return tr("Beginner"); },
-        comingSoon: true
-    },
-    {
-        id: "responsive-design",
-        courseName: "Responsive Design",
-        courseDescription: "Create websites that work perfectly on every device and screen size.",
-        icon: Smartphone,
-        color: "teal",
-        category: "design",
-        get level() { return tr("Beginner"); },
-        comingSoon: true
-    }
-];
+// Every self-paced course is created in Offline → Courses and loaded from the server (see below)
+export const courses = [];
 
-export const availableCourses = courses.filter((course) => !course.comingSoon);
+export const availableCourses = [];
 
 export const catalogStats = {
     get courses() { return availableCourses.length; },
-    get lessons() { return availableCourses.reduce((sum, course) => sum + course.lessons, 0); },
-    get hours() { return Math.round(availableCourses.reduce((sum, course) => sum + course.minutes, 0) / 60); }
+    get lessons() { return availableCourses.reduce((sum, course) => sum + (course.lessons || 0), 0); },
+    get hours() { return Math.round(availableCourses.reduce((sum, course) => sum + (course.minutes || 0), 0) / 60); }
 };
 
 export const formatMinutes = (minutes) => {
@@ -137,7 +52,7 @@ export const formatMinutes = (minutes) => {
 
 // ---------- courses created in Offline → Courses ----------
 // They are loaded from the server (GET /api/offline/courses) and added to the lists above, so every page that shows
-// the catalog, the learner's courses, prices or certificates includes them. Pages re-render when the list changes.
+// the catalog, the learner's courses, prices or certificates shows them. Pages re-render when the list changes.
 const listeners = new Set();
 export const onCoursesChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
@@ -153,7 +68,8 @@ export const customCourse = (c) => ({
     get level() { return tr(c.level); },
     lessons: c.lessons,
     minutes: c.minutes,
-    instructor: verbatim(c.instructor) || LEAD_INSTRUCTOR.name,
+    instructor: verbatim(c.instructorProfile?.name || c.instructor) || "Samaale Academy",
+    instructorProfile: c.instructorProfile || null,
     custom: true
 });
 
@@ -162,12 +78,12 @@ export const registerCustomCourses = (list = []) => {
         for (let i = array.length - 1; i >= 0; i--) if (array[i].custom) array.splice(i, 1);
     }
     const entries = list.map(customCourse);
-    // after the built-in courses, before the "coming soon" ones
-    const firstSoon = courses.findIndex((c) => c.comingSoon);
-    courses.splice(firstSoon < 0 ? courses.length : firstSoon, 0, ...entries);
+    courses.push(...entries);
     availableCourses.push(...entries);
     listeners.forEach((fn) => fn());
 };
 
-export const loadCustomCourses = () =>
-    fetch("/api/offline/courses").then((r) => r.json()).then((res) => res.success && registerCustomCourses(res.data)).catch(() => {});
+export const loadCustomCourses = () => {
+    loadCategories();
+    return fetch("/api/offline/courses").then((r) => r.json()).then((res) => res.success && registerCustomCourses(res.data)).catch(() => {});
+};

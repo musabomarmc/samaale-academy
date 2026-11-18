@@ -1,8 +1,8 @@
 import { plans, planById, COURSE_LESSONS, COURSE_NAMES, paymentMethods } from "./plans.js";
 import { maxDevices } from "../utils/sessions.js";
 
-// Claude model for the Samaale AI assistant
-export const ASSISTANT_MODEL = "claude-opus-5-5";
+// Gemini model for the Samaale AI assistant (free tier)
+export const ASSISTANT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 
 export const CONTACT = {
     email: process.env.SITE_EMAIL || "info@samaaleacademy.com",
@@ -26,9 +26,8 @@ What you do:
 
 Facts about Samaale Academy (only state facts from this list; if something isn't covered, say you're not sure and point to the contact options):
 
-Courses (all taught by lead instructor Musab Omar Abdulle):
-${Object.entries(COURSE_NAMES).map(([id, name]) => `- ${name}: ${COURSE_LESSONS[id]} lessons`).join("\n")}
-- Coming soon: Python, HTML & CSS, Responsive Design.
+Self-paced courses (taught by lead instructor Musab Omar Abdulle; new courses are being added):
+${Object.keys(COURSE_NAMES).length ? Object.entries(COURSE_NAMES).map(([id, name]) => `- ${name}: ${COURSE_LESSONS[id]} lessons`).join("\n") : "- No self-paced course is published yet. Point people to the Online (live) courses and the Courses page for updates."}
 Students can open a course from the Courses page; progress is saved, the course resumes at the last lesson, and lessons can be marked complete.
 
 Plans (pay by mobile money: ${paymentMethods().map((m) => `${m.name} (${m.provider}) ${m.number}`).join(", ")}):

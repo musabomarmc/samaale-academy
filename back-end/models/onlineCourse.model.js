@@ -18,6 +18,15 @@ const roadmapStepSchema = new mongoose.Schema(
     { _id: false }
 );
 
+// One topic of the course plan (utils/coursePlan.js): what the teacher covers, in order. Ticked after the class it was taught in.
+const planTopicSchema = new mongoose.Schema({
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    doneAt: { type: Date, default: null },
+    doneDay: { type: String, default: "" },                     // the class day it was taught, Somalia date "YYYY-MM-DD"
+    note: { type: String, default: "", trim: true, maxlength: 500 },
+    doneBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" }
+});
+
 const onlineCourseSchema = new mongoose.Schema(
     {
         title: { type: String, required: true, trim: true },
@@ -28,8 +37,16 @@ const onlineCourseSchema = new mongoose.Schema(
         level: { type: String, enum: ONLINE_LEVELS, default: "Beginner" },
         price: { type: Number, default: 0, min: 0 },              // USD per month: students pay it every month of the course
         durationWeeks: { type: Number, default: 4, min: 1 },
+        // Admins set the length in months (fees are monthly); durationWeeks is kept in step for filters and old pages
+        durationMonths: { type: Number, min: 1, max: 24 },
         availability: { type: String, enum: ONLINE_AVAILABILITY, default: "upcoming" },
         published: { type: Boolean, default: false },
+        // A cancelled course is hidden and closed; admins can restore it (as a draft)
+        cancelled: {
+            at: { type: Date, default: null },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: "users" },
+            reason: { type: String, default: "", trim: true, maxlength: 300 }
+        },
         teachers: [{ type: mongoose.Schema.Types.ObjectId, ref: "users" }],
         schedule: {
             startDate: Date,
@@ -44,6 +61,12 @@ const onlineCourseSchema = new mongoose.Schema(
         capacity: { type: Number, default: 0, min: 0 },          // 0 = no limit
         // The learning path shown as a roadmap orbit on the course page
         roadmap: { type: [roadmapStepSchema], default: [] },
+        // The course plan: topics from 1 to n, ticked by the teacher after each class (Online → a course → Course plan)
+        plan: { type: [planTopicSchema], default: [] },
+        planDays: {
+            skipped: { type: [String], default: [] },    // class days the teacher marked "no new topic" (review, test…)
+            reminded: { type: [String], default: [] }    // class days the teacher was already reminded about
+        },
         // The catalog course this run is based on (config/onlineCatalog.js); its content comes from there
         template: { type: String, default: "" },
         // Pictures uploaded by the teacher or an admin (file names in uploads/course-images), both optional:

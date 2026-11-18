@@ -11,18 +11,22 @@ import progressRouter from "./routers/progress.router.js";
 import contactRouter from "./routers/contact.router.js";
 import subscriptionRouter from "./routers/subscription.router.js";
 import assistantRouter from "./routers/assistant.router.js";
+import pushRouter from "./routers/push.router.js";
 import onlineRouter from "./routers/online.router.js";
 import courseVideosRouter from "./routers/courseVideos.router.js";
 import offlineRouter from "./routers/offline.router.js";
 import { AVATAR_DIR, COURSE_IMAGE_DIR } from "./config/upload.js";
 import { connectDB } from "./config/db.js";
 import { reportEnvironment } from "./config/env.js";
-import { securityHeaders, stripOperators } from "./middleware/security.js";
+import crypto from "crypto";
+import { securityHeaders, stripOperators, sameOriginOnly, forceHttps, contentSecurityPolicy } from "./middleware/security.js";
 import { loadOnlineSettings } from "./utils/onlineSettings.js";
 import { loadSelfPacedCourses } from "./utils/selfPacedCourses.js";
 import { startOnlineJobs } from "./utils/onlineJobs.js";
 import { languageMiddleware } from "./utils/i18n.js";
 import { attachLiveServer, closeLiveRooms } from "./live/liveServer.js";
+import { alert } from "./utils/alerts.js";
+import { sitemap, robots } from "./controllers/seo.controller.js";
 
 const PRODUCTION = process.env.NODE_ENV === "production";
 
@@ -38,7 +42,10 @@ app.disable("x-powered-by");
 // Development: the Vite dev server on this computer. Behind a host's proxy (Render, Railway, nginx…) set TRUST_PROXY=1.
 const trust = process.env.TRUST_PROXY || "loopback";
 app.set("trust proxy", /^\d+$/.test(trust) ? Number(trust) : trust === "true" ? true : trust);
+app.use(forceHttps);
 app.use(securityHeaders);
+// Requests that change something must come from this site (CSRF protection, see security.js)
+app.use("/api", sameOriginOnly);
 app.use(express.json({ limit: "1mb" }));
 app.use(stripOperators);
 // The reader's language (X-Language header) for this request: emails to people without an account follow it
@@ -56,10 +63,15 @@ app.use("/api/public", publicRouter);
 app.use("/api/progress", progressRouter);
 app.use("/api/contact", contactRouter);
 app.use("/api/assistant", assistantRouter);
+app.use("/api/push", pushRouter);
 app.use("/api/online", onlineRouter);
 app.use("/api/course-videos", courseVideosRouter);
 app.use("/api/offline", offlineRouter);
 app.use("/api", subscriptionRouter);
+// Search engines: the sitemap and robots.txt (with the sitemap's full address)
+app.get("/sitemap.xml", sitemap);
+app.get("/robots.txt", robots(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "front-end", "public", "robots.txt")));
+
 // An address under /api that does not exist answers in JSON (never with the web page)
 app.use("/api", (req, res) => res.status(404).json({ success: false, message: "Not found" }));
 
@@ -82,14 +94,17 @@ if (PRODUCTION) {
     const indexHtml = fs.readFileSync(INDEX, "utf8")
         .replaceAll('content="/brand/', `content="${site}/brand/`)
         .replace('<meta property="og:type"', `<meta property="og:url" content="${site}/" />\n    <meta property="og:type"`);
-    const sendIndex = (req, res) => res.set("Cache-Control", "no-cache").type("html").send(indexHtml);
+    // Content-Security-Policy: only this site's scripts, plus the inline theme script in index.html (by its hash)
+    const scriptHashes = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+        .map(([, code]) => crypto.createHash("sha256").update(code).digest("base64"));
+    const csp = contentSecurityPolicy({ scriptHashes });
+    const sendIndex = (req, res) => csp(req, res, () => res.set("Cache-Control", "no-cache").type("html").send(indexHtml));
 
-    app.use("/reactjs", express.static(path.join(here, "..", "front-end", "public", "reactjs"), { maxAge: "7d" }));
     // Built files have a fingerprint in their name, so browsers may keep them for a year
     app.use("/assets", express.static(path.join(DIST, "assets"), { maxAge: "365d", immutable: true }));
     app.use(express.static(DIST, { index: false, maxAge: "1d" }));
     // Missing files stay 404; every other address is a page of the app
-    app.get(/^\/(uploads|videos|reactjs|assets)\//, (req, res) => res.status(404).send("Not found"));
+    app.get(/^\/(uploads|videos|assets)\//, (req, res) => res.status(404).send("Not found"));
     app.get(/.*/, sendIndex);
 }
 
@@ -98,6 +113,7 @@ app.use((error, req, res, next) => { // eslint-disable-line no-unused-vars
     if (error.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "The request could not be read" });
     if (error.type === "entity.too.large") return res.status(413).json({ success: false, message: "The request is too large" });
     console.error("Unhandled error:", error);
+    alert("Unhandled error", error, `${req.method} ${req.path}`);
     res.status(500).json({ success: false, message: "Server error" });
 });
 
@@ -113,6 +129,9 @@ startOnlineJobs();
 const server = app.listen(port, () => {
     console.log(`the server is running on http://localhost:${port}${PRODUCTION ? " (production)" : ""}`);
 });
+// Lesson videos and materials can be several GB: on a slow connection the upload takes longer than Node's default
+// 5-minute limit for one request, so that limit is turned off (headers must still arrive within the default 60 s)
+server.requestTimeout = 0;
 // Our own live classes (WebSocket at /ws/live, video through the built-in media server)
 attachLiveServer(server);
 
@@ -125,4 +144,7 @@ const shutdown = (signal) => {
 };
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
+process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+    alert("Unhandled promise rejection", reason);
+});

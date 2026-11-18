@@ -18,9 +18,9 @@ class ErrorBoundary extends Component {
         if (!this.state.error) return this.props.children;
 
         return (
-            <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-gray-950">
+            <div className="min-h-dvh flex items-center justify-center p-6 bg-slate-50 dark:bg-gray-950">
                 <div className="max-w-md text-center">
-                    <p className="text-6xl">😕</p>
+                    <p className="text-4xl sm:text-6xl">😕</p>
                     <h1 className="mt-4 text-2xl font-extrabold text-gray-900 dark:text-white">{tr("Something went wrong")}</h1>
                     <p className="mt-2 text-gray-600 dark:text-gray-400">{tr("This page hit an unexpected error. Reloading usually fixes it.")}</p>
                     <div className="mt-6 flex justify-center gap-3">

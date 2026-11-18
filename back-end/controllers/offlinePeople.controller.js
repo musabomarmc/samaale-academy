@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import bcrypt from "bcrypt";
 import userTable from "../models/auth.model.js";
 import courseTable from "../models/offlineCourse.model.js";
@@ -8,6 +10,7 @@ import subscriptionTable from "../models/subscription.model.js";
 import coursePurchaseTable from "../models/coursePurchase.model.js";
 import certificateTable from "../models/certificate.model.js";
 import transporter from "../config/email.js";
+import { AVATAR_DIR, removeUploadedFiles } from "../config/upload.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { COURSE_LESSONS, COURSE_NAMES, planById } from "../config/plans.js";
 import { checkEmail } from "../utils/signupValidation.js";
@@ -32,7 +35,7 @@ const tempPassword = () => `Sa-${crypto.randomBytes(6).toString("base64url")}${c
 
 // ---------- offline teachers ----------
 
-const TEACHER_FIELDS = "fullName firstName lastName email phone altPhone city country gender avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.teachingExperience teacher.languages teacher.linkedIn";
+const TEACHER_FIELDS = "fullName firstName lastName email phone altPhone city country gender avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.teachingExperience teacher.languages teacher.linkedIn teacher.videoAccess";
 const offlineTeacher = (id) => (isId(id) ? userTable.findOne({ _id: id, role: "teacher", "teacher.program": "offline" }) : null);
 
 // Reads the details an admin types for a teacher; returns { values } or { error }
@@ -118,6 +121,30 @@ export const create_offline_teacher = async (req, res) => {
         return res.status(201).json({ success: true, message: `Teacher account created; sign-in details were emailed to ${values.email}`, data: { _id: teacher._id } });
     } catch (e) {
         return serverError(res, e);
+    }
+};
+
+// POST /api/offline/teachers/:id/photo (admins, multipart "profilePhoto") — the teacher's profile photo
+export const offline_teacher_photo = async (req, res) => {
+    const photo = req.files?.profilePhoto?.[0];
+    if (!photo) {
+        removeUploadedFiles(req.files);
+        return res.status(400).json({ success: false, message: "Choose a JPG, PNG or WEBP image (max 3MB)" });
+    }
+    try {
+        const teacher = await userTable.findOne({ _id: req.params.id, role: "teacher" });
+        if (!teacher) {
+            removeUploadedFiles(req.files);
+            return res.status(404).json({ success: false, message: "Teacher not found" });
+        }
+        const previous = teacher.avatar;
+        teacher.avatar = `/uploads/avatars/${photo.filename}`;
+        await teacher.save();
+        if (previous?.startsWith("/uploads/avatars/")) fs.promises.unlink(path.join(AVATAR_DIR, path.basename(previous))).catch(() => {});
+        return res.json({ success: true, message: "Photo saved", data: { _id: teacher._id, avatar: teacher.avatar } });
+    } catch (error) {
+        removeUploadedFiles(req.files);
+        return serverError(res, error);
     }
 };
 

@@ -59,7 +59,7 @@ const MyCourses = () => {
             <AdBanner placement="dashboard" />
 
             {!loaded ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : visible.length ? (
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                     {visible.map(({ course, progress }) => <CourseCard key={course.id} course={course} progress={progress} />)}

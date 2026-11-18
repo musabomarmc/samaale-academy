@@ -42,9 +42,10 @@ export const dobError = (dateOfBirth, minAge) => {
     return null;
 };
 
-export const passwordErrors = (values, min, strong) => collect({
+// The same rule as the server for every role: at least `min` characters with a letter and a number
+export const passwordErrors = (values, min) => collect({
     password: values.password.length < min ? `At least ${min} characters`
-        : strong && !(/[A-Z]/.test(values.password) && /[0-9]/.test(values.password)) ? "Include an uppercase letter and a number"
+        : !(/[A-Za-z]/.test(values.password) && /[0-9]/.test(values.password)) ? "Include at least one letter and one number"
             : null,
     confirmPassword: values.confirmPassword !== values.password && "Passwords do not match"
 });

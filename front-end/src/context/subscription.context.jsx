@@ -92,14 +92,16 @@ export const SubscriptionProvider = ({ children }) => {
         addTrialCourse: (course) => after(call("/api/subscription/trial/course", "POST", { course })),
         requestPlan: (body) => after(call("/api/subscription/request", "POST", body)),
         cancelRequest: (id) => after(call(`/api/subscription/request/${id}`, "DELETE")),
-        startCardPayment: (plan) => call("/api/subscription/card", "POST", { plan }),
+        startCardPayment: (plan, discountCode) => call("/api/subscription/card", "POST", { plan, discountCode }),
         verifyCardPayment: (ref, result) => after(call("/api/subscription/card/verify", "POST", { ref, result })),
         // The learner owns this course (bought on its own), or staff
         ownsCourse: (course) => !!summary?.staff || !!summary?.ownedCourses?.includes(course),
         requestPurchase: (body) => after(call("/api/purchases/request", "POST", body)),
         claimFreeCourse: (course) => after(call("/api/purchases/free", "POST", { course })),
         cancelPurchase: (id) => after(call(`/api/purchases/${id}`, "DELETE")),
-        startPurchaseCard: (course) => call("/api/purchases/card", "POST", { course }),
+        startPurchaseCard: (course, discountCode) => call("/api/purchases/card", "POST", { course, discountCode }),
+        // The price with a discount code, for the checkout page: { plan } or { course } → { price, originalPrice, label }
+        checkDiscount: (code, target) => call("/api/discounts/check", "POST", { code, ...target }),
         verifyPurchaseCard: (ref, result) => after(call("/api/purchases/card/verify", "POST", { ref, result })),
         // Asks the server whether this lesson may be opened (and counts it for the free trial)
         checkAccess: (course, lessonId) => call("/api/subscription/access", "POST", { course, lessonId }),

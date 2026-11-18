@@ -28,14 +28,8 @@ const onlineSettingsSchema = new mongoose.Schema(
         platform: {
             defaultLanguage: { type: String, enum: ["auto", "so", "en"], default: "auto" },   // auto = the visitor's browser language
             currency: { type: String, default: "USD" },
-            accountName: { type: String, default: "" },
-            paymentNumbers: {
-                evc: { type: String, default: "" },
-                merchant: { type: String, default: "" },
-                zaad: { type: String, default: "" },
-                sahal: { type: String, default: "" },
-                edahab: { type: String, default: "" }
-            },
+            // payment methods (set in .env) an admin has switched off: students do not see them
+            disabledPayments: { type: [String], default: [] },
             planPrices: {
                 day: { type: Number, default: null },
                 weekly: { type: Number, default: null },
@@ -43,13 +37,9 @@ const onlineSettingsSchema = new mongoose.Schema(
                 monthly: { type: Number, default: null },
                 yearly: { type: Number, default: null }
             },
-            // Price of each self-paced course bought on its own (null = the default in config/plans.js)
-            coursePrices: {
-                reactjs: { type: Number, default: null },
-                "react-native": { type: Number, default: null },
-                nodejs: { type: Number, default: null },
-                javascript: { type: Number, default: null }
-            },
+            // Price overrides for fixed courses (config/plans.js BASE_COURSE_PRICES, empty now): each course created in
+            // Offline → Courses has its own price instead
+            coursePrices: { type: mongoose.Schema.Types.Mixed, default: {} },
             trialDays: { type: Number, default: null },
             trialDailyVideos: { type: Number, default: null },
             maxDevices: { type: Number, default: null },

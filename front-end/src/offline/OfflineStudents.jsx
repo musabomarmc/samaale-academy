@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Award, BookOpen, Crown, Loader2, Mail, MapPin, Phone, Search, ShoppingBag, UserPlus, Users } from "lucide-react";
+import { Award, BookOpen, Crown, Loader2, Mail, MapPin, Phone, Search, ShoppingBag, UserPlus, Users, GraduationCap } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FormField, inputClass } from "../online/onlineKit.jsx";
-import { Modal, Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
+import { Modal, Notice, PageHeading, primaryButton, secondaryButton, modalActions } from "../online/teachingKit.jsx";
 import { useT, verbatim, formatDate } from "../i18n/online.js";
 
 const EMPTY = { fullName: "", email: "", phone: "", gender: "", country: "", city: "", interest: "" };
@@ -27,8 +27,8 @@ const Profile = ({ id, onClose }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id]);
     return (
-        <Modal title={data?.student?.fullName || t("Student")} onClose={onClose} wide>
-            {!data ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
+        <Modal title={data?.student?.fullName || t("Student")} Icon={GraduationCap} onClose={onClose} wide>
+            {!data ? <div className="flex justify-center py-6 sm:py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
                 : data.error ? <p role="alert" className="text-sm text-red-600">{t(data.error)}</p> : (
                     <div className="space-y-5">
                         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -129,7 +129,7 @@ const OfflineStudents = () => {
             </div>
 
             {!result ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !list.length ? (
                 <div className="rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={Users} title={t("No students found")} text={query ? t("Try another search.") : t("Learners appear here once they start a self-paced course.")} />
@@ -170,7 +170,7 @@ const OfflineStudents = () => {
             {open && <Profile id={open} onClose={() => setOpen(null)} />}
 
             {adding && (
-                <Modal title={t("Add an offline student")} onClose={() => setAdding(null)}>
+                <Modal title={t("Add an offline student")} Icon={UserPlus} onClose={() => setAdding(null)}>
                     <form onSubmit={create} className="space-y-4">
                         <p className="text-sm text-gray-500 dark:text-gray-400">{t("An account is created and a temporary password is emailed to the student. They can then study the self-paced courses.")}</p>
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -191,7 +191,7 @@ const OfflineStudents = () => {
                                 {(result?.courses || []).map((c) => <option key={c.id} value={c.id}>{verbatim(c.name)}</option>)}
                             </select>
                         </FormField>
-                        <div className="flex justify-end gap-2 pt-2">
+                        <div className={modalActions}>
                             <button type="button" onClick={() => setAdding(null)} className={secondaryButton}>{t("Cancel")}</button>
                             <button type="submit" disabled={busy} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("Create account")}</button>
                         </div>

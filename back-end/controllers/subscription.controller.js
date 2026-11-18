@@ -15,11 +15,12 @@ import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError
 import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime } from "../utils/payments.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { approvedVideo } from "./courseVideos.controller.js";
-import { staffCourse } from "../utils/selfPacedCourses.js";
+import { staffCourse, countRealLessons } from "../utils/selfPacedCourses.js";
 import {
-    plans, planById, paymentMethods, PAYMENT_ACCOUNT_NAME, COURSE_LESSONS, COURSE_NAMES, coursePrices, todayKey, nextResetAt
+    plans, planById, paymentMethods, paymentMethodName, PAYMENT_ACCOUNT_NAME, COURSE_LESSONS, COURSE_NAMES, coursePrices, todayKey, nextResetAt
 } from "../config/plans.js";
 import { serverError } from "../utils/http.js";
+import { priceWithCode } from "../utils/discounts.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 export { somaliTime };
@@ -56,7 +57,7 @@ const trialUsage = async (sub, userId) => {
     };
 };
 
-const shapeSubscription = (sub) => sub && {
+export const shapeSubscription = (sub) => sub && {
     _id: sub._id,
     plan: sub.plan,
     planName: planById(sub.plan)?.name || sub.plan,
@@ -69,6 +70,8 @@ const shapeSubscription = (sub) => sub && {
         smsText: sub.payment.smsText, transactionId: sub.payment.transactionId, gatewayTransactionId: sub.payment.gatewayTransactionId
     } : undefined,
     review: sub.review?.reviewedAt ? { reviewedAt: sub.review.reviewedAt, note: sub.review.note } : undefined,
+    discount: sub.discount?.code ? { code: sub.discount.code, amountOff: sub.discount.amountOff, originalPrice: sub.discount.originalPrice } : undefined,
+    refund: sub.refund?.at ? { amount: sub.refund.amount, reason: sub.refund.reason, method: sub.refund.method, at: sub.refund.at } : undefined,
     createdAt: sub.createdAt
 };
 
@@ -174,12 +177,6 @@ export const start_trial = async (req, res) => {
 export const request_plan = async (req, res) => {
     const plan = planById(req.body.plan);
     if (!plan || plan.price === 0) return res.status(400).json({ success: false, message: "Choose a paid plan" });
-    const { payment, error } = readPaymentClaim(req.body, {
-        price: plan.price,
-        tooLittle: (sent) => `You sent $${sent}, but the ${plan.name} costs $${plan.price}. Choose a plan that matches the amount, or contact us on WhatsApp.`
-    });
-    if (error) return res.status(400).json({ success: false, message: error });
-    const { method, amountPaid, smsText } = payment;
 
     try {
         const user = await userTable.findById(req.user.id, "role email fullName firstName");
@@ -187,14 +184,30 @@ export const request_plan = async (req, res) => {
         if (await subscriptionTable.exists({ user: user._id, status: "pending" })) {
             return res.status(400).json({ success: false, message: "You already have a payment waiting for confirmation" });
         }
+        // A discount code changes what the learner pays (the server decides the price)
+        const priced = await priceWithCode({ code: req.body.discountCode, kind: "plan", item: plan.id, price: plan.price, userId: user._id });
+        if (priced.error) return res.status(400).json({ success: false, message: priced.error });
+        const price = priced.price;
+        if (price === 0) {
+            const sub = new subscriptionTable({ user: user._id, plan: plan.id, status: "pending", amount: 0, discount: priced.discount, payment: { method: "discount", amountPaid: 0 }, review: { reviewedAt: new Date(), note: `Free with code ${priced.discount.code}` } });
+            await activateSubscription(sub);
+            inform(user._id, { type: "account", title: `Your ${plan.name} is active`, body: `Free with the code ${priced.discount.code}.`, link: "/my-plan" });
+            return res.status(201).json({ success: true, message: `Your ${plan.name} is active — free with your discount code.`, data: shapeSubscription(sub) });
+        }
+        const { payment, error } = readPaymentClaim(req.body, {
+            price,
+            tooLittle: (sent) => `You sent ${sent}, but the ${plan.name} costs ${price}. Choose a plan that matches the amount, or contact us on WhatsApp.`
+        });
+        if (error) return res.status(400).json({ success: false, message: error });
+        const { method, amountPaid, smsText } = payment;
         // The same payment (number + time) or reference cannot be claimed twice, for a plan or a course fee
         const claimed = await paymentAlreadyClaimed(payment);
         if (claimed) return res.status(409).json({ success: false, message: ALREADY_CLAIMED[claimed] });
 
-        const sub = await subscriptionTable.create({ user: user._id, plan: plan.id, status: "pending", amount: plan.price, payment });
+        const sub = await subscriptionTable.create({ user: user._id, plan: plan.id, status: "pending", amount: price, payment, ...(priced.discount && { discount: priced.discount }) });
 
-        notify(process.env.CONTACT_EMAIL || process.env.EMAIL, `[Payment] ${plan.name} — $${amountPaid} via ${method.toUpperCase()}`, [
-            `${user.fullName || user.firstName} (${user.email}) says they paid for the ${plan.name} ($${plan.price}).`,
+        notify(process.env.CONTACT_EMAIL || process.env.EMAIL, `[Payment] ${plan.name} — ${amountPaid} via ${method.toUpperCase()}`, [
+            `${user.fullName || user.firstName} (${user.email}) says they paid for the ${plan.name} (${price}${priced.discount ? `, code ${priced.discount.code}: ${priced.discount.amountOff} off ${plan.price}` : ""}).`,
             `${method.toUpperCase()}: ${describePayment(payment)} (Somalia time)`,
             ...(smsText ? ["", "Their confirmation SMS:", smsText] : []),
             "",
@@ -227,15 +240,18 @@ export const start_card_payment = async (req, res) => {
         if (await subscriptionTable.exists({ user: user._id, status: "pending" })) {
             return res.status(400).json({ success: false, message: "You already have a payment waiting for confirmation" });
         }
-        // Only the latest card attempt counts
+        // Only the latest card attempt counts (cancelled attempts give their discount-code use back)
         await subscriptionTable.updateMany({ user: user._id, status: "checkout" }, { status: "cancelled" });
 
-        const sub = new subscriptionTable({ user: user._id, plan: plan.id, status: "checkout", amount: plan.price });
-        sub.payment = { method: "card", amountPaid: plan.price, gatewayRef: `SA-${sub._id}` };
+        const priced = await priceWithCode({ code: req.body.discountCode, kind: "plan", item: plan.id, price: plan.price, userId: user._id });
+        if (priced.error) return res.status(400).json({ success: false, message: priced.error });
+        if (priced.price === 0) return res.status(400).json({ success: false, message: "With this code the plan is free: use “Get it free” instead of paying by card." });
+        const sub = new subscriptionTable({ user: user._id, plan: plan.id, status: "checkout", amount: priced.price, ...(priced.discount && { discount: priced.discount }) });
+        sub.payment = { method: "card", amountPaid: priced.price, gatewayRef: `SA-${sub._id}` };
         await sub.save();
 
         try {
-            const { hppUrl } = await startCardPayment({ referenceId: sub.payment.gatewayRef, amount: plan.price, description: `Samaale Academy ${plan.name}` });
+            const { hppUrl } = await startCardPayment({ referenceId: sub.payment.gatewayRef, amount: priced.price, description: `Samaale Academy ${plan.name}` });
             return res.json({ success: true, data: { hppUrl, ref: sub.payment.gatewayRef } });
         } catch (error) {
             sub.status = "cancelled";
@@ -436,7 +452,8 @@ export const issue_certificate = async (req, res) => {
 
         const user = await userTable.findById(req.user.id, "role fullName firstName lastName");
         const progress = await progressTable.findOne({ user: req.user.id, course });
-        const done = progress?.completedLessons.length || 0;
+        // only lessons the course has today count (not removed lessons or made-up ids)
+        const done = countRealLessons(course, progress?.completedLessons);
         if (done < COURSE_LESSONS[course]) {
             return res.status(400).json({ success: false, message: `Finish all ${COURSE_LESSONS[course]} lessons first (${done} done)` });
         }
@@ -508,7 +525,7 @@ export const verify_certificate = async (req, res) => {
 
 // GET /api/admin/payments?status=pending — plan payments and single-course purchases together
 export const list_payments = async (req, res) => {
-    const status = ["pending", "active", "rejected"].includes(req.query.status) ? req.query.status : "pending";
+    const status = ["pending", "active", "rejected", "refunded"].includes(req.query.status) ? req.query.status : "pending";
     const people = "fullName firstName lastName email avatar student.studentId";
     const order = { createdAt: status === "pending" ? 1 : -1 };
     try {
@@ -521,8 +538,8 @@ export const list_payments = async (req, res) => {
             coursePurchaseTable.aggregate([{ $match: { status: "active" } }, { $group: { _id: null, total: { $sum: { $ifNull: ["$payment.amountPaid", "$price"] } } } }])
         ]);
         const rows = [
-            ...subs.map((s) => ({ ...shapeSubscription(s), kind: "plan", user: s.user })),
-            ...purchases.map((p) => ({ ...shapePurchase(p), user: p.user }))
+            ...subs.map((s) => ({ ...shapeSubscription(s), kind: "plan", user: s.user, methodName: paymentMethodName(s.payment?.method) })),
+            ...purchases.map((p) => ({ ...shapePurchase(p), user: p.user, methodName: paymentMethodName(p.payment?.method) }))
         ].sort((a, b) => (a.createdAt - b.createdAt) * order.createdAt).slice(0, 100);
         return res.json({
             success: true,

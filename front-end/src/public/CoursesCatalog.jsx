@@ -2,7 +2,7 @@ import { AdBanner } from "../components/ads/ads.jsx";
 import { useState } from "react";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { Search, X, PackageOpen } from "lucide-react";
-import { courses, CATEGORIES, catalogStats } from "../offline/courses.js";
+import { courses, CATEGORIES, catalogStats, categoriesReady } from "../offline/courses.js";
 import CourseCard from "../components/CourseCard.jsx";
 import PageHero from "../components/PageHero.jsx";
 import { useProgress } from "../context/progress.context.jsx";
@@ -23,7 +23,7 @@ const CoursesCatalog = () => {
     const [query, setQuery] = useState("");
     const { progressFor } = useProgress();
 
-    if (category && !CATEGORIES.some((c) => c.id === category)) return <Navigate to="/courses" replace />;
+    if (category && categoriesReady && !CATEGORIES.some((c) => c.id === category)) return <Navigate to="/courses" replace />;
 
     const q = query.trim().toLowerCase();
     const visible = courses
@@ -38,7 +38,9 @@ const CoursesCatalog = () => {
             <PageHero
                 eyebrow={t("Course catalog")}
                 title={categoryLabel ? t("{{categoryLabel}} courses", { categoryLabel }) : t("Explore our courses")}
-                subtitle={t("{{courses}} courses · {{lessons}} lessons · {{hours}}+ hours of practical, project-based learning.", { courses: catalogStats.courses, lessons: catalogStats.lessons, hours: catalogStats.hours })}
+                subtitle={catalogStats.courses
+                    ? t("{{courses}} courses · {{lessons}} lessons · {{hours}}+ hours of practical, project-based learning.", { courses: catalogStats.courses, lessons: catalogStats.lessons, hours: catalogStats.hours })
+                    : t("Self-paced video courses are on the way. In the meantime, join a live online course.")}
                 visual={<ImageSlideshow slides={courseSlides} label={t("Explore our learning paths")} interval={7000} className="hidden md:block" />}
             >
                 <div className="relative max-w-xl mx-auto">
@@ -59,7 +61,7 @@ const CoursesCatalog = () => {
                 </div>
             </PageHero>
 
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
                 <AdBanner placement="courses" className="mb-8" />
                 <nav aria-label={t("Categories")} className="flex gap-2 overflow-x-auto scrollbar-none pb-2 mb-8">
                     <NavLink to="/courses" end className={tabClass}>{t("All")}</NavLink>
@@ -74,7 +76,7 @@ const CoursesCatalog = () => {
                         </div>
                     </>
                 ) : (
-                    <div className="text-center py-20 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-800">
+                    <div className="text-center py-12 sm:py-20 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-800">
                         <PackageOpen className="h-12 w-12 mx-auto text-gray-300 dark:text-gray-700" />
                         <h2 className="mt-4 text-lg font-bold text-gray-900 dark:text-white">
                             {q ? t("No courses match “{{query}}”", { query }) : t("New courses are on the way")}
@@ -82,7 +84,10 @@ const CoursesCatalog = () => {
                         <p className="mt-1 text-gray-500 dark:text-gray-400">
                             {q ? t("Try a different search term.") : t("We're preparing courses in this category. Check back soon.")}
                         </p>
-                        <Link to="/courses" onClick={() => setQuery("")} className="inline-block mt-5 font-semibold text-blue-600 dark:text-blue-400 hover:underline">{t("Browse all courses")}</Link>
+                        <div className="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2">
+                            <Link to="/courses" onClick={() => setQuery("")} className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">{t("Browse all courses")}</Link>
+                            <Link to="/online/courses" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">{t("See the live online courses")}</Link>
+                        </div>
                     </div>
                 )}
             </section>

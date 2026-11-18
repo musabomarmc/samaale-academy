@@ -61,7 +61,7 @@ const CourseImageField = ({ kind, value, onChange, disabled, program = "online" 
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t(k.hint)}</p>
             {!disabled && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+                    <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                         <ImagePlus className="h-4 w-4" /> {value ? t("Replace picture") : t("Upload picture")}
                         <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={choose} disabled={busy} aria-label={t(k.label)} />
                     </label>

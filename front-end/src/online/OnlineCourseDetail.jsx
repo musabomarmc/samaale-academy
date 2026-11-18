@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarClock, CheckCircle2, Clock3, FileUp, GraduationCap, Languages, Loader2, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock3, FileUp, GraduationCap, Loader2, PlayCircle, Users, Wallet } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import TechRoadmap from "./components/TechRoadmap.jsx";
 import PriceTag from "../components/PriceTag.jsx";
-import { AVAILABILITY, Badge, CATEGORY_TONES, FormField, STATUS, ScheduleLine, TEACHING_LANGUAGES, inputClass, priceLabel } from "./onlineKit.jsx";
+import { AVAILABILITY, Badge, CATEGORY_TONES, FormField, STATUS, ScheduleLine, inputClass, priceLabel, durationLabel } from "./onlineKit.jsx";
 import { useT, quiet } from "../i18n/online.js";
+import { can } from "../utils/roles.js";
 
-const EDUCATION = ["Secondary school (in progress)", "Secondary school (completed)", "Diploma", "Bachelor's degree", "Master's degree or higher", "Other"];
+const EDUCATION = ["None", "Secondary school (in progress)", "Secondary school (completed)", "Diploma", "University (in progress)", "Bachelor's degree", "Master's degree or higher", "Other"];
 
 // Apply for a place: phone, previous education, why, and documents when the course asks for them
 const ApplyForm = ({ course, user, onApplied }) => {
@@ -98,7 +99,7 @@ const OnlineCourseDetail = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [course, user]);
 
-    if (error) return <div className="max-w-xl mx-auto px-4 py-24 text-center text-gray-600 dark:text-gray-400">{error} <Link to="/online/courses" className="text-blue-600 underline">{t("See available courses")}</Link></div>;
+    if (error) return <div className="max-w-xl mx-auto px-4 py-14 sm:py-24 text-center text-gray-600 dark:text-gray-400">{error} <Link to="/online/courses" className="text-blue-600 underline">{t("See available courses")}</Link></div>;
     if (!course) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
 
     const status = application && STATUS[application.status];
@@ -113,13 +114,18 @@ const OnlineCourseDetail = () => {
             </>
         );
         if (user.role !== "student") return <p className="text-sm text-gray-600 dark:text-gray-400">{t("Only student accounts can apply for online courses.")}</p>;
+        if (!can(user, "applyOnline") && !application) return <p className="text-sm text-gray-600 dark:text-gray-400">{t("Applying for online courses is not open to your account. Contact the academy if you need it.")}</p>;
         if (application === undefined) return <Loader2 className="h-6 w-6 animate-spin text-gray-400" />;
         if (application) return (
             <div>
                 {notice && <p className="mb-3 flex gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 p-3 text-sm text-emerald-800 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4 flex-shrink-0 mt-0.5" /> {notice}</p>}
                 <p className="text-sm text-gray-600 dark:text-gray-400">{t("Your application")} <strong className="font-mono">{application.code}</strong></p>
                 <p className="mt-2"><Badge tone={status.tone}>{status.label}</Badge></p>
-                {application.review?.note && <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">{t("Note:")} {application.review.note}</p>}
+                {application.review?.note && application.review.note !== "Accepted automatically" && <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">{t("Note:")} {application.review.note}</p>}
+                {/* Accepted: the next step is paying the month (paid courses) or the classroom */}
+                {application.status === "approved" && (application.fee?.status === "unpaid"
+                    ? <Link to={`/online/pay/${application._id}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700"><Wallet className="h-4 w-4" /> {t("Pay the first month")} <ArrowRight className="h-4 w-4" /></Link>
+                    : <Link to={`/online/classroom/${course._id}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-700"><PlayCircle className="h-4 w-4" /> {t("Go to the classroom")} <ArrowRight className="h-4 w-4" /></Link>)}
                 <Link to="/online/my-applications" className="mt-4 inline-block text-sm font-semibold text-blue-600 dark:text-sky-400">{t("All my applications →")}</Link>
             </div>
         );
@@ -148,14 +154,13 @@ const OnlineCourseDetail = () => {
                     {course.summary && <p className="mt-3 max-w-2xl text-lg text-blue-100/80">{quiet(course.summary)}</p>}
                     <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
                         <div className="flex items-center gap-2"><Wallet className="h-4 w-4 text-sky-300" /><dt className="sr-only">{t("Price")}</dt><dd className="font-semibold">{priceLabel(course.price)}</dd></div>
-                        <div className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-sky-300" /><dt className="sr-only">{t("Duration")}</dt><dd>{(course.durationWeeks === 1 ? t("1 week") : t("{{n}} weeks", { n: course.durationWeeks }))} · {t(course.level)}</dd></div>
-                        {course.language && <div className="flex items-center gap-2"><Languages className="h-4 w-4 text-sky-300" /><dt className="sr-only">{t("Teaching language")}</dt><dd>{TEACHING_LANGUAGES[course.language]?.label}</dd></div>}
+                        <div className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-sky-300" /><dt className="sr-only">{t("Duration")}</dt><dd>{durationLabel(course)} · {t(course.level)}</dd></div>
                         {course.seatsLeft !== null && <div className="flex items-center gap-2"><Users className="h-4 w-4 text-sky-300" /><dt className="sr-only">{t("Places")}</dt><dd>{course.seatsLeft === 1 ? t("1 place left") : t("{{n}} places left", { n: course.seatsLeft })}</dd></div>}
                     </dl>
                 </div>
             </section>
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid gap-8 lg:grid-cols-[1fr_22rem] items-start">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 grid gap-8 lg:grid-cols-[1fr_22rem] items-start">
                 <div className="space-y-8 min-w-0">
                     {course.description && (
                         <section>
@@ -205,7 +210,7 @@ const OnlineCourseDetail = () => {
                     {course.price > 0 && (
                         <p className="mt-3 flex gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
                             <CalendarClock className="h-4 w-4 flex-shrink-0" />
-                            {t("Applying is free. Once you are accepted you pay the fee every month of the course; the lessons open as soon as the month is paid (EVC Plus, Zaad, Sahal, eDahab or card).")}
+                            {t("Applying is free and you are accepted straight away. You pay the fee every month of the course; the lessons open as soon as the month is paid (EVC Plus, Zaad, Sahal, eDahab or card).")}
                         </p>
                     )}
                     <p className="mb-4 mt-2 text-xs text-gray-500 dark:text-gray-400">{course.price > 0 ? "" : t("No fee: this course is free.")}</p>

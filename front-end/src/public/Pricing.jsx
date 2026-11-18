@@ -199,9 +199,9 @@ const Pricing = () => {
         <div>
             <PageHero eyebrow={t("Pricing")} title={t("Simple plans for every learner")} subtitle={t("Start with a free week, then pick a plan from $0.50 a day. Pay easily with EVC Plus, Zaad or Sahal.")} />
 
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
                 {current && !staff && (
-                    <div className="mb-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900">
+                    <div className="mb-6 sm:mb-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900">
                         <p className="text-sm text-blue-900 dark:text-blue-200">{rich(t("You're on the <b>{{plan}}</b> — {{time}} left. Plans you buy now start when it ends.", { plan: t(current.planName), time: timeLeft(current.expiresAt) }), { b: (x) => <strong>{x}</strong> })}</p>
                         <Link to="/my-plan" className="text-sm font-semibold text-blue-700 dark:text-blue-300 hover:underline whitespace-nowrap">{t("Manage my plan →")}</Link>
                     </div>
@@ -209,7 +209,7 @@ const Pricing = () => {
 
                 {plans.length === 0 ? (
                     plansFailed ? (
-                        <div className="text-center py-16 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-800">
+                        <div className="text-center py-10 sm:py-16 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-800">
                             <WifiOff className="h-10 w-10 mx-auto text-gray-300 dark:text-gray-700" />
                             <h2 className="mt-4 text-lg font-bold text-gray-900 dark:text-white">{t("We couldn't load the plans")}</h2>
                             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("Please check your connection and try again.")}</p>
@@ -217,7 +217,7 @@ const Pricing = () => {
                                 <RefreshCw className="h-4 w-4" /> {t("Try again")}</button>
                         </div>
                     ) : (
-                        <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                        <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
                     )
                 ) : (
                     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 items-stretch">
@@ -230,7 +230,7 @@ const Pricing = () => {
                 )}
 
                 {pricedCourses.length > 0 && (
-                    <div id="courses" className="mt-20 scroll-mt-24">
+                    <div id="courses" className="mt-10 sm:mt-20 scroll-mt-24">
                         <SectionHeading eyebrow={t("Single courses")} title={t("Or buy a single course")} />
                         <p className="mt-3 text-center text-sm text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">{t("Only need one subject? Buy that course on its own: no daily limit, its certificate, and no plan to renew.")}</p>
                         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -243,7 +243,7 @@ const Pricing = () => {
                     </div>
                 )}
 
-                <div className="mt-20">
+                <div className="mt-10 sm:mt-20">
                     <SectionHeading eyebrow={t("Mix and match")} title={t("Choose one option, or all three at once")} />
                     <div className="mt-8 grid gap-5 md:grid-cols-3">
                         {[
@@ -264,7 +264,7 @@ const Pricing = () => {
                     <p className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">{t("They work side by side: a plan, courses you bought and online courses can all be active at the same time, and paying for one never blocks the others.")}</p>
                 </div>
 
-                <div className="mt-20">
+                <div className="mt-10 sm:mt-20">
                     <SectionHeading eyebrow={t("Payment")} title={t("How payment works")} />
                     <ol className="mt-8 grid gap-5 md:grid-cols-3">
                         {[
@@ -273,7 +273,7 @@ const Pricing = () => {
                             [ShieldCheck, "We confirm it", "An admin checks your payment, then your plan starts or your course opens. You'll get an email."]
                         ].map(([Icon, title, text], i) => (
                             <Reveal as="li" key={title} delay={i * 130} className="relative rounded-2xl p-6 bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 hover:-translate-y-1 hover:shadow-xl transition duration-300">
-                                <span aria-hidden className="absolute top-5 right-6 text-5xl font-black text-gray-100 dark:text-gray-800 select-none">{i + 1}</span>
+                                <span aria-hidden className="absolute top-5 right-6 text-4xl sm:text-5xl font-black text-gray-100 dark:text-gray-800 select-none">{i + 1}</span>
                                 <span className="relative inline-flex p-3 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30"><Icon className="h-5 w-5" /></span>
                                 <h3 className="relative mt-4 font-bold text-gray-900 dark:text-white"><span className="sr-only">{t("Step {{n}}:", { n: i + 1 })} </span>{t(title)}</h3>
                                 <p className="relative mt-1.5 text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{t(text)}</p>
@@ -282,15 +282,15 @@ const Pricing = () => {
                     </ol>
 
                     {paymentMethods.length > 0 && (
-                        <div className="mt-10">
+                        <div className="mt-6 sm:mt-10">
                             <h3 className="text-lg font-bold text-center text-gray-900 dark:text-white">{t("Where to send your payment")}</h3>
-                            <p className="mt-1 text-sm text-center text-gray-500 dark:text-gray-400">{t("Account name:")} {accountName || "Samaale Academy"}</p>
                             <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {paymentMethods.map((m) => (
                                     <li key={m.id} className="rounded-2xl p-5 bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 text-center">
                                         <p className="font-bold text-gray-900 dark:text-white">{t(m.name)}</p>
                                         <p className="text-xs text-gray-500 dark:text-gray-400">{m.provider}</p>
                                         <p className="mt-3 font-mono text-lg font-extrabold tracking-wide text-blue-700 dark:text-sky-400">{m.number}</p>
+                                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t("Account name:")} {m.accountName || accountName || "Samaale Academy"}</p>
                                         <CopyNumber number={m.number} />
                                     </li>
                                 ))}
@@ -307,7 +307,7 @@ const Pricing = () => {
                     )}
                 </div>
 
-                <div className="mt-20 max-w-3xl mx-auto">
+                <div className="mt-10 sm:mt-20 max-w-3xl mx-auto">
                     <SectionHeading eyebrow={t("FAQ")} title={t("Frequently asked questions")} />
                     <div className="mt-8 divide-y divide-gray-200 dark:divide-gray-800 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
                         {FAQ.map(([question, answer]) => (

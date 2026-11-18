@@ -6,7 +6,10 @@ import {
 import { BsWhatsapp } from "react-icons/bs";
 import { SiJavascript, SiReact, SiNodedotjs, SiExpress, SiMongodb, SiHtml5, SiCss, SiTailwindcss, SiGit } from "react-icons/si";
 import { useApi } from "../context/api.context.jsx";
-import { courses, availableCourses, catalogStats, LEAD_INSTRUCTOR } from "../offline/courses.js";
+import { courses, availableCourses, CATEGORIES } from "../offline/courses.js";
+import { useInstructors } from "./instructorsData.js";
+import { FacultyFaces } from "./components/Faculty.jsx";
+import { useAcademyNumbers } from "./academyNumbers.js";
 import { SITE, whatsappLink } from "../config/site.js";
 import { dashboardPath } from "../utils/roles.js";
 import CourseCard from "../components/CourseCard.jsx";
@@ -20,23 +23,35 @@ import Reveal from "../components/motion/Reveal.jsx";
 import TrailFollower from "../components/follower/TrailFollower.jsx";
 import CountUp from "../components/motion/CountUp.jsx";
 import { openAssistant } from "../components/assistant/AssistantWidget.jsx";
-import Avatar from "../components/Avatar.jsx";
 import { homeSlides } from "../components/slideshowData.js";
+import { StoryBlocks, PocketClassroom, LifeGallery } from "./components/HomeShowcase.jsx";
+// Photos from Pexels (free to use, pexels.com/license)
+import phoneLearning from "../assets/home/step-register.jpg";
+import liveLesson from "../assets/home/step-study.jpg";
+import certificatePhoto from "../assets/home/step-certificate.png";
+import teamCoding from "../assets/home/learn-together.jpg";
+import videoTeacher from "../assets/home/live-class.jpg";
 import { useT, tr } from "../i18n/online.js";
 
 const STEPS = [
     {
         Icon: UserPlus,
+        photo: phoneLearning, position: "center 28%",
+        get alt() { return tr("A smiling student using his phone"); },
         get title() { return tr("Register"); },
         get text() { return tr("Create a student account in a few minutes and verify your email address to begin your complimentary seven-day trial."); }
     },
     {
         Icon: Code2,
+        photo: liveLesson, position: "center 35%",
+        get alt() { return tr("A student in a hijab taking notes while she studies"); },
         get title() { return tr("Study and build"); },
         get text() { return tr("Progress through concise video lessons and apply every concept by writing working code of your own."); }
     },
     {
         Icon: LineChart,
+        photo: certificatePhoto, position: "center 22%",
+        get alt() { return tr("A graduate holding her certificate"); },
         get title() { return tr("Advance and certify"); },
         get text() { return tr("Monitor your progress through each course and receive a verifiable certificate upon completion."); }
     }
@@ -77,14 +92,6 @@ const BrandMark = ({ course, className }) => {
     return brand ? <brand.Icon aria-hidden className={className} style={{ color: brand.color }} /> : <CourseLogo course={course} className={className} />;
 };
 
-// The four learning paths, in the order we recommend them
-const PATHS = [
-    ["javascript", "Programming fundamentals"],
-    ["reactjs", "Front-end web development"],
-    ["react-native", "Mobile application development"],
-    ["nodejs", "Server-side development"]
-].map(([id, path]) => ({ path, course: courses.find((c) => c.id === id) })).filter((p) => p.course);
-
 // Technologies in the curriculum (planet graphic)
 const CURRICULUM_TECH = [
     { name: "JavaScript", Icon: SiJavascript, color: "#e9b800" },
@@ -111,13 +118,12 @@ const EXPERIENCE_ITEMS = [
 ];
 
 // Course marks floating around the gyroscope (closing invitation)
-const COURSE_ITEMS = availableCourses.map((course) => ({ name: course.courseName, node: <BrandMark course={course} className="h-7 w-7 sm:h-8 sm:w-8" /> }));
 
 const SectionTitle = ({ eyebrow, title, subtitle, light = false }) => {
     const t = useT();
 
     return (
-        <Reveal className="text-center max-w-2xl mx-auto mb-12">
+        <Reveal className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
             <span className={`text-xs font-semibold tracking-[0.25em] uppercase ${light ? "text-sky-300" : "text-blue-600 dark:text-sky-400"}`}>{t(eyebrow)}</span>
             <h2 className={`mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight ${light ? "text-white" : "text-gray-900 dark:text-white"}`}>{t(title)}</h2>
             {subtitle && <p className={`mt-4 leading-relaxed ${light ? "text-blue-100/75" : "text-gray-600 dark:text-gray-400"}`}>{t(subtitle)}</p>}
@@ -127,13 +133,18 @@ const SectionTitle = ({ eyebrow, title, subtitle, light = false }) => {
 
 const Home = () => {
     const t = useT();
+    const instructors = useInstructors();
     const { user } = useApi();
+    const numbers = useAcademyNumbers();
     const featured = [...courses].sort((a, b) => Number(!!a.comingSoon) - Number(!!b.comingSoon)).slice(0, 6);
+    // Learning paths: the first four published self-paced courses, labelled with their category
+    const paths = availableCourses.slice(0, 4).map((course) => ({ course, path: CATEGORIES.find((c) => c.id === course.category)?.label || t("Self-paced course") }));
+    const courseItems = availableCourses.map((course) => ({ name: course.courseName, node: <BrandMark course={course} className="h-7 w-7 sm:h-8 sm:w-8" /> }));
 
     const stats = [
-        { value: catalogStats.courses, suffix: "", label: t("Specialised courses") },
-        { value: catalogStats.lessons, suffix: "", label: t("Structured lessons") },
-        { value: catalogStats.hours, suffix: "h+", label: t("Hours of instruction") },
+        { value: numbers.courses, suffix: "", label: t("Specialised courses") },
+        { value: numbers.live, suffix: "", label: t("Live online courses") },
+        { value: numbers.stages, suffix: "", label: t("Lessons and learning stages") },
         { value: 7, suffix: " days", label: t("Complimentary trial") }
     ];
 
@@ -207,7 +218,7 @@ const Home = () => {
             </section>
 
             {/* Courses (confetti follows the mouse) */}
-            <section className="relative py-20 px-4 sm:px-6 lg:px-8">
+            <section className="relative py-12 sm:py-20 px-4 sm:px-6 lg:px-8">
                 <TrailFollower preset="confetti" above />
                 <div className="relative max-w-7xl mx-auto">
                     <SectionTitle eyebrow={t("Our courses")} title={t("Programmes designed for every stage of learning")} subtitle={t("Each course is organised into concise lessons, combining video instruction, written notes and code that learners write alongside the instructor.")} />
@@ -218,19 +229,22 @@ const Home = () => {
                             </Reveal>
                         ))}
                     </div>
-                    <div className="text-center mt-10">
+                    <div className="text-center mt-6 sm:mt-10">
                         <Link to="/courses" className="inline-flex items-center gap-2 font-semibold text-blue-600 dark:text-blue-400 hover:gap-3 transition-all">{t("View the complete catalogue")} <ArrowRight className="h-4 w-4" />
                         </Link>
                     </div>
                 </div>
             </section>
 
+            {/* Learn · Build · Get hired: photos alternating with text */}
+            <StoryBlocks />
+
             {/* Curriculum: planet orbit */}
-            <section className="relative overflow-hidden py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-950 via-[#0b1d45] to-indigo-950">
+            <section className="relative overflow-hidden py-12 sm:py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-950 via-[#0b1d45] to-indigo-950">
                 <div aria-hidden className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-[size:28px_28px]" />
                 <div aria-hidden className="motion-safe-anim absolute -top-24 right-[10%] h-80 w-80 rounded-full bg-sky-500/20 blur-3xl" style={{ animation: "aurora 18s ease-in-out infinite" }} />
                 <TrailFollower preset="code" />
-                <div className="relative max-w-7xl mx-auto grid gap-12 lg:grid-cols-2 items-center">
+                <div className="relative max-w-7xl mx-auto grid gap-8 sm:gap-12 lg:grid-cols-2 items-center">
                     <Reveal from="scale" className="order-2 lg:order-1">
                         <PlanetOrbit items={CURRICULUM_TECH} label={t("Our curriculum: {{v0}}", { v0: CURRICULUM_TECH.map((i) => i.name).join(", ") })} />
                     </Reveal>
@@ -238,17 +252,17 @@ const Home = () => {
                         <Reveal>
                             <span className="text-xs font-semibold tracking-[0.25em] uppercase text-sky-300">{t("Our curriculum")}</span>
                             <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">{t("Built on the technologies that power the modern web")}</h2>
-                            <p className="mt-4 text-blue-100/80 leading-relaxed max-w-xl">{t("Our programmes concentrate on the languages, frameworks and tools in use across today's software industry, arranged into four complementary learning paths.")}</p>
+                            <p className="mt-4 text-blue-100/80 leading-relaxed max-w-xl">{t("Our programmes concentrate on the languages, frameworks and tools in use across today's software industry, arranged into complementary learning paths.")}</p>
                         </Reveal>
-                        <ol className="mt-8 space-y-3">
-                            {PATHS.map(({ path, course }, i) => (
+                        {paths.length > 0 && <ol className="mt-8 space-y-3">
+                            {paths.map(({ path, course }, i) => (
                                 <Reveal as="li" key={course.id} from="right" delay={i * 110}>
                                     <Link to={course.courseLink} className="group flex items-center gap-4 rounded-2xl bg-white/5 border border-white/10 p-3 pr-5 hover:bg-white/10 hover:border-sky-300/30 transition">
                                         <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-white shadow-lg">
                                             <BrandMark course={course} className="h-7 w-7" />
                                         </span>
                                         <span className="min-w-0 flex-1">
-                                            <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-sky-300/90">{t("Path {{n}}", { n: i + 1 })} · {t(path)}</span>
+                                            <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-sky-300/90">{t("Path {{n}}", { n: i + 1 })} · {path}</span>
                                             <span className="block font-bold text-white">{t(course.courseName)}</span>
                                         </span>
                                         <span className="hidden sm:block text-sm text-blue-100/60">{t("{{n}} lessons", { n: course.lessons })}</span>
@@ -256,34 +270,94 @@ const Home = () => {
                                     </Link>
                                 </Reveal>
                             ))}
-                        </ol>
+                        </ol>}
                     </div>
                 </div>
             </section>
 
             {/* How it works */}
-            <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-900/50 border-b border-gray-200/70 dark:border-gray-800">
+            <section className="py-12 sm:py-20 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-900/50 border-b border-gray-200/70 dark:border-gray-800">
                 <div className="max-w-6xl mx-auto">
                     <SectionTitle eyebrow={t("How it works")} title={t("Your pathway in three stages")} subtitle={t("A clear progression from registration to a recognised, verifiable achievement.")} />
                     <ol className="relative grid gap-6 md:grid-cols-3">
-                        <span aria-hidden className="hidden md:block absolute top-12 left-[16%] right-[16%] h-0.5 rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-emerald-400 opacity-50" />
-                        {STEPS.map(({ Icon, title, text }, index) => (
-                            <Reveal as="li" key={title} delay={index * 150} className="relative rounded-2xl p-6 bg-slate-50 dark:bg-gray-900 border border-gray-200/70 dark:border-gray-800 hover:-translate-y-1 hover:shadow-xl transition duration-300">
-                                <span className="absolute top-5 right-6 text-5xl font-black text-gray-200 dark:text-gray-800 select-none">{index + 1}</span>
-                                <span className="relative inline-flex p-3 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30"><Icon className="h-6 w-6" /></span>
-                                <h3 className="mt-5 text-lg font-bold text-gray-900 dark:text-white">{t(title)}</h3>
-                                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{t(text)}</p>
+                        <span aria-hidden className="hidden md:block absolute top-[13.5rem] left-[16%] right-[16%] h-0.5 rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-emerald-400 opacity-50" />
+                        {STEPS.map(({ Icon, title, text, photo, position, contain, alt }, index) => (
+                            <Reveal as="li" key={title} delay={index * 150} className="group relative overflow-hidden rounded-3xl bg-slate-50 dark:bg-gray-900 border border-gray-200/70 dark:border-gray-800 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-blue-900/10 transition duration-500">
+                                {/* the photo: shown at about its own size, so it stays sharp; a slow zoom on hover */}
+                                <div className={`relative h-52 overflow-hidden ${contain ? "bg-gradient-to-br from-sky-50 via-white to-blue-100 dark:from-slate-800 dark:via-slate-900 dark:to-blue-950" : ""}`}>
+                                    <img src={photo} alt={alt} loading="lazy" decoding="async" style={{ objectPosition: position }}
+                                        className={`h-full w-full transition duration-700 ease-out group-hover:scale-105 ${contain ? "object-contain p-3 mix-blend-multiply dark:mix-blend-normal" : "object-cover"}`} />
+                                    {!contain && <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-transparent" />}
+                                    <span className="absolute left-4 top-4 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-blue-700 shadow-sm backdrop-blur dark:bg-slate-900/80 dark:text-sky-300">{t("Step {{n}}", { n: index + 1 })}</span>
+                                </div>
+                                <div className="relative px-6 pb-6">
+                                    <span className="relative -mt-7 inline-flex p-3 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 ring-4 ring-slate-50 transition duration-500 group-hover:-rotate-6 dark:ring-gray-900"><Icon className="h-6 w-6" /></span>
+                                    <h3 className="mt-4 text-lg font-bold text-gray-900 dark:text-white">{t(title)}</h3>
+                                    <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{t(text)}</p>
+                                </div>
                             </Reveal>
                         ))}
                     </ol>
                 </div>
             </section>
 
+            {/* Live classes and learning together: a photo collage with floating details */}
+            <section className="relative overflow-x-clip py-12 sm:py-20 px-4 sm:px-6 lg:px-8">
+                <div aria-hidden className="motion-safe-anim absolute -left-24 top-10 h-72 w-72 rounded-full bg-sky-300/25 blur-3xl dark:bg-sky-500/10" style={{ animation: "aurora 16s ease-in-out infinite" }} />
+                <div className="relative max-w-7xl mx-auto grid gap-8 sm:gap-14 lg:grid-cols-[1.05fr_1fr] items-center">
+                    <Reveal from="left" className="relative mx-auto w-full max-w-xl pb-10 sm:pb-16 pr-6 sm:pr-14">
+                        {/* the team photo */}
+                        <div className="group relative overflow-hidden rounded-[2rem] shadow-2xl shadow-blue-950/20 ring-1 ring-black/5">
+                            <img src={teamCoding} alt={t("Three students studying together on a laptop")} loading="lazy" decoding="async"
+                                className="aspect-[16/10] w-full object-cover transition duration-[1.2s] ease-out group-hover:scale-105" />
+                            <span aria-hidden className="absolute inset-0 bg-gradient-to-tr from-blue-950/40 via-transparent to-transparent" />
+                        </div>
+                        {/* the teacher on a video call, overlapping */}
+                        <div className="motion-safe-anim absolute bottom-0 right-0 w-[52%] overflow-hidden rounded-3xl border-4 border-white shadow-2xl shadow-blue-950/25 dark:border-gray-900" style={{ animation: "float-y 6s ease-in-out infinite" }}>
+                            <img src={videoTeacher} alt={t("A student in a video lesson with her teacher")} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> {t("Live")}
+                            </span>
+                        </div>
+                        {/* floating details */}
+                        <div className="motion-safe-anim absolute -left-3 top-8 flex items-center gap-2.5 rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-xl backdrop-blur dark:bg-gray-900/95" style={{ animation: "float-y 5s 0.6s ease-in-out infinite" }}>
+                            <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60"><Users className="h-5 w-5" /></span>
+                            <span><span className="block text-sm font-bold text-gray-900 dark:text-white">{t("Small teams")}</span><span className="block text-xs text-gray-500 dark:text-gray-400">{t("Classes that fit your timetable")}</span></span>
+                        </div>
+                        <div className="motion-safe-anim absolute -left-2 bottom-24 hidden items-center gap-2.5 rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-xl backdrop-blur sm:flex dark:bg-gray-900/95" style={{ animation: "float-y 7s 1.2s ease-in-out infinite" }}>
+                            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/60"><Award className="h-5 w-5" /></span>
+                            <span><span className="block text-sm font-bold text-gray-900 dark:text-white">{t("Certificate")}</span><span className="block text-xs text-gray-500 dark:text-gray-400">{t("When you finish the course")}</span></span>
+                        </div>
+                    </Reveal>
+                    <Reveal from="right">
+                        <span className="text-xs font-semibold tracking-[0.25em] uppercase text-blue-600 dark:text-sky-400">{t("Live online courses")}</span>
+                        <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white">{t("Learn live, with a teacher and your classmates")}</h2>
+                        <p className="mt-4 text-gray-600 dark:text-gray-400 leading-relaxed">{t("Join a class that meets online at set times. Ask your teacher questions as they explain, work on projects with your classmates, and keep every lesson to review later.")}</p>
+                        <ul className="mt-7 space-y-3">
+                            {[
+                                [MessageSquareText, "Ask questions during the class", "Your teacher answers you live, on camera."],
+                                [Users, "A team that learns with you", "We place you in a team whose times suit you."],
+                                [BookOpen, "Lessons, quizzes and assignments", "Everything stays in your classroom after the class."]
+                            ].map(([Icon, title, text], i) => (
+                                <Reveal as="li" key={title} delay={i * 120} className="flex gap-4 rounded-2xl border border-gray-200/70 bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                                    <span className="grid h-11 w-11 flex-shrink-0 place-items-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-blue-600/25"><Icon className="h-5 w-5" /></span>
+                                    <span><span className="block font-bold text-gray-900 dark:text-white">{t(title)}</span><span className="block text-sm text-gray-600 dark:text-gray-400">{t(text)}</span></span>
+                                </Reveal>
+                            ))}
+                        </ul>
+                        <div className="mt-8 flex flex-wrap gap-3">
+                            <Link to="/online/courses" className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 font-semibold text-white shadow-xl shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-700">{t("See live courses")} <ArrowRight className="h-5 w-5" /></Link>
+                            <Link to="/courses" className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-6 py-3.5 font-semibold text-gray-800 transition hover:-translate-y-0.5 hover:border-blue-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">{t("Self-paced courses")}</Link>
+                        </div>
+                    </Reveal>
+                </div>
+            </section>
+
             {/* Samaale AI (a network of particles follows the mouse) */}
-            <section className="relative overflow-hidden py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-950 via-[#0b1d45] to-slate-950">
+            <section className="relative overflow-hidden py-12 sm:py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-950 via-[#0b1d45] to-slate-950">
                 <div aria-hidden className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-[size:28px_28px]" />
                 <TrailFollower preset="neural" />
-                <div className="relative max-w-7xl mx-auto grid gap-12 lg:grid-cols-2 items-center">
+                <div className="relative max-w-7xl mx-auto grid gap-8 sm:gap-12 lg:grid-cols-2 items-center">
                     <Reveal>
                         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-400/10 border border-sky-300/20 text-xs font-semibold uppercase tracking-widest text-sky-300">
                             <Sparkles className="h-3.5 w-3.5" /> {t("Samaale AI")}</span>
@@ -316,9 +390,12 @@ const Home = () => {
                 </div>
             </section>
 
+            {/* Your classroom in your pocket: a circle photo with floating messages */}
+            <PocketClassroom />
+
             {/* Why us: radar orbit */}
-            <section className="overflow-x-clip py-20 px-4 sm:px-6 lg:px-8">
-                <div className="max-w-7xl mx-auto grid gap-12 lg:grid-cols-[1fr_1.05fr] items-center">
+            <section className="overflow-x-clip py-12 sm:py-20 px-4 sm:px-6 lg:px-8">
+                <div className="max-w-7xl mx-auto grid gap-8 sm:gap-12 lg:grid-cols-[1fr_1.05fr] items-center">
                     <div>
                         <Reveal>
                             <span className="text-xs font-semibold tracking-[0.25em] uppercase text-blue-600 dark:text-sky-400">{t("Why Samaale Academy")}</span>
@@ -347,42 +424,14 @@ const Home = () => {
                 </div>
             </section>
 
-            {/* Lead instructor */}
-            <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-900/50 border-y border-gray-200/70 dark:border-gray-800">
-                <div className="max-w-6xl mx-auto">
-                    <SectionTitle eyebrow={t("Our faculty")} title={t("Learn from an experienced practitioner")} />
-                    <Reveal from="scale" className="relative max-w-4xl mx-auto overflow-hidden rounded-3xl bg-slate-50 dark:bg-gray-900 border border-gray-200/70 dark:border-gray-800 p-6 sm:p-10">
-                        <div aria-hidden className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-sky-400/10 blur-3xl" />
-                        <div className="relative flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8 text-center sm:text-left">
-                            <span className="rounded-full p-1 bg-gradient-to-br from-sky-400 to-emerald-400 flex-shrink-0">
-                                <Avatar user={{ fullName: LEAD_INSTRUCTOR.name, avatar: LEAD_INSTRUCTOR.image }} size="xl" className="ring-4 ring-white dark:ring-gray-900" />
-                            </span>
-                            <div className="min-w-0">
-                                <h3 className="text-2xl font-extrabold text-gray-900 dark:text-white">{LEAD_INSTRUCTOR.name}</h3>
-                                <p className="mt-1 text-sm font-semibold text-blue-600 dark:text-sky-400">{t(LEAD_INSTRUCTOR.title)}</p>
-                                <p className="mt-4 text-gray-600 dark:text-gray-400 leading-relaxed">{t(LEAD_INSTRUCTOR.bio)}</p>
-                                <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500 dark:text-gray-400">{t("Courses taught")}</p>
-                                <ul className="mt-3 flex flex-wrap justify-center sm:justify-start gap-2">
-                                    {availableCourses.map((course) => (
-                                        <li key={course.id}>
-                                            <Link to={course.courseLink} className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 pl-2 pr-3.5 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:border-blue-300 dark:hover:border-sky-700 hover:-translate-y-0.5 transition">
-                                                <BrandMark course={course} className="h-4 w-4" /> {t(course.courseName)}
-                                            </Link>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        </div>
-                    </Reveal>
-                    <div className="text-center mt-8">
-                        <Link to="/instructors" className="inline-flex items-center gap-2 font-semibold text-blue-600 dark:text-blue-400 hover:gap-3 transition-all">{t("Meet the faculty")} <ArrowRight className="h-4 w-4" />
-                        </Link>
-                    </div>
-                </div>
-            </section>
+            {/* Our faculty: the registered instructors' faces and names */}
+            <FacultyFaces people={instructors} />
+
+            {/* Life at Samaale Academy: photo gallery */}
+            <LifeGallery />
 
             {/* Invitation */}
-            <section className="overflow-x-clip px-4 sm:px-6 lg:px-8 py-20">
+            <section className="overflow-x-clip px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
                 <Reveal from="scale" className="relative max-w-7xl mx-auto overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 shadow-2xl shadow-blue-950/20">
                     <div aria-hidden className="motion-safe-anim absolute -top-20 -left-10 h-72 w-72 rounded-full bg-blue-500/30 blur-3xl" style={{ animation: "aurora 14s ease-in-out infinite" }} />
                     <div aria-hidden className="motion-safe-anim absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl" style={{ animation: "aurora 18s 1s ease-in-out infinite reverse" }} />
@@ -403,7 +452,7 @@ const Home = () => {
                                 <Link to="/pricing" className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-2xl bg-white/10 border border-white/25 text-white font-semibold hover:bg-white/20 transition">{t("View plans and pricing")}</Link>
                             </div>
                         </div>
-                        <GyroOrbit items={COURSE_ITEMS} className="max-w-[19rem] sm:max-w-sm" label={t("Our courses: {{v0}}", { v0: COURSE_ITEMS.map((i) => i.name).join(", ") })} />
+                        {courseItems.length > 0 && <GyroOrbit items={courseItems} className="max-w-[19rem] sm:max-w-sm" label={t("Our courses: {{v0}}", { v0: courseItems.map((i) => i.name).join(", ") })} />}
                     </div>
                 </Reveal>
 

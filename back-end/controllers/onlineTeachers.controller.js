@@ -10,11 +10,12 @@ import userTable from "../models/auth.model.js";
 import transporter from "../config/email.js";
 import { revokeSessions } from "../utils/sessions.js";
 import { checkEmail } from "../utils/signupValidation.js";
-import { generateId } from "./auth.controller.js";
+import { generateId, eraseAccount } from "./auth.controller.js";
 import { inform } from "../utils/notify.js";
 import { onlineSettings } from "../utils/onlineSettings.js";
 import { enrollmentRows, attendanceCounts, rateOf, somaliDay } from "../utils/onlineEnrollments.js";
 import { serverError } from "../utils/http.js";
+import { readCoursePay, payFor } from "../utils/teacherPay.js";
 
 const notify = (to, subject, lines) =>
     transporter.sendMail({ from: process.env.EMAIL, to, subject, text: [...lines, "", "Samaale Academy"].join("\n") })
@@ -23,7 +24,7 @@ const text = (value, max = 2000) => (typeof value === "string" ? value.trim().sl
 const isId = (value) => /^[a-f0-9]{24}$/i.test(String(value || ""));
 const PHONE_RE = /^\+?[0-9\s-]{7,20}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const TEACHER_FIELDS = "fullName firstName lastName email phone avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.salary teacher.payout teacher.program";
+const TEACHER_FIELDS = "fullName firstName lastName email phone avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.salary teacher.coursePay teacher.payout teacher.program teacher.videoAccess";
 const METHOD_NAMES = { evc: "EVC Plus", zaad: "Zaad", sahal: "Sahal", edahab: "eDahab", bank: "Bank transfer", cash: "Cash" };
 
 export const currentMonth = () => somaliDay().slice(0, 7);
@@ -94,6 +95,9 @@ export const performanceOf = async (teacherIds) => {
     return result;
 };
 
+// The courses in a request: plain ids (paid by the monthly salary unless already set) or { course, type, amount }
+const courseTerms = (list) => (Array.isArray(list) ? list : []).map((c) => (typeof c === "string" ? { course: c, type: "salary" } : c));
+
 // Online teachers only: offline teachers are managed in Offline → Offline teachers
 const loadTeacher = (id) => (isId(id) ? userTable.findOne({ _id: id, role: "teacher", "teacher.program": { $ne: "offline" } }) : null);
 
@@ -112,15 +116,16 @@ export const list_teachers = async (req, res) => {
         }
         const teachers = await userTable.find(filter, TEACHER_FIELDS).sort({ fullName: 1 }).lean();
         const ids = teachers.map((t) => t._id);
-        const [performance, payments, pendingApplicants] = await Promise.all([
+        const [performance, payments, pendingApplicants, pay] = await Promise.all([
             performanceOf(ids),
             teacherPaymentTable.find({ teacher: { $in: ids }, month: currentMonth() }).lean(),
-            userTable.countDocuments({ role: "teacher", status: "pending" })
+            userTable.countDocuments({ role: "teacher", status: "pending" }),
+            payFor(teachers, currentMonth())
         ]);
         const paid = Object.fromEntries(payments.map((p) => [String(p.teacher), p]));
         return res.json({
             success: true,
-            data: teachers.map((t) => ({ ...t, performance: performance[String(t._id)], payment: paid[String(t._id)] || null })),
+            data: teachers.map((t) => ({ ...t, performance: performance[String(t._id)], payment: paid[String(t._id)] || null, pay: pay[String(t._id)] })),
             month: currentMonth(),
             pendingApplicants
         });
@@ -129,7 +134,8 @@ export const list_teachers = async (req, res) => {
     }
 };
 
-// POST /api/online/teachers  { fullName, email, phone, specialization, salary, courses[] } — creates an active teacher account
+// POST /api/online/teachers  { fullName, email, phone, specialization, salary, courses: [{ course, type, amount }] } — creates an active teacher account
+// (courses may also be plain ids: those courses are covered by the monthly salary)
 export const create_teacher = async (req, res) => {
     const fullName = text(req.body.fullName, 80);
     const email = text(req.body.email, 120).toLowerCase();
@@ -140,6 +146,8 @@ export const create_teacher = async (req, res) => {
     if (emailError) return res.status(400).json({ success: false, message: emailError });
     if (phone && !PHONE_RE.test(phone)) return res.status(400).json({ success: false, message: "Enter a valid phone number" });
     if (!(salary >= 0) || salary > 100000) return res.status(400).json({ success: false, message: "Enter a monthly salary between $0 and $100,000" });
+    const { terms, error } = readCoursePay(courseTerms(req.body.courses));
+    if (error) return res.status(400).json({ success: false, message: error });
     try {
         if (await userTable.exists({ email })) return res.status(409).json({ success: false, message: "An account with this email already exists" });
         const [firstName, ...rest] = fullName.split(/\s+/);
@@ -153,11 +161,12 @@ export const create_teacher = async (req, res) => {
                 employeeId: await generateId("EMP", "teacher.employeeId"),
                 specialization: text(req.body.specialization, 120),
                 program: "online",
-                salary
+                salary,
+                coursePay: terms
             },
             review: { reviewedBy: req.account._id, reviewedAt: new Date(), note: "Added by an administrator" }
         });
-        const courseIds = (Array.isArray(req.body.courses) ? req.body.courses : []).filter(isId);
+        const courseIds = terms.map((p) => p.course);
         if (courseIds.length) await onlineCourseTable.updateMany({ _id: { $in: courseIds } }, { $addToSet: { teachers: teacher._id } });
         const courses = await onlineCourseTable.find({ _id: { $in: courseIds } }, "title").lean();
         notify(email, "Your Samaale Academy teacher account", [
@@ -183,18 +192,21 @@ export const teacher_profile = async (req, res) => {
     try {
         const teacher = await (isId(req.params.id) ? userTable.findOne({ _id: req.params.id, role: "teacher", "teacher.program": { $ne: "offline" } }, TEACHER_FIELDS).lean() : null);
         if (!teacher) return res.status(404).json({ success: false, message: "Teacher not found" });
-        const performance = (await performanceOf([teacher._id]))[String(teacher._id)];
+        const [performance, pay] = await Promise.all([
+            performanceOf([teacher._id]).then((r) => r[String(teacher._id)]),
+            payFor([teacher], currentMonth()).then((r) => r[String(teacher._id)])
+        ]);
         const courseIds = performance.courses.map((c) => c._id);
         const [feedback, payments, allCourses] = await Promise.all([
             applicationTable.find({ course: { $in: courseIds }, "feedback.rating": { $gte: 1 } }, "feedback course student")
                 .sort({ "feedback.at": -1 }).limit(20).populate("course", "title").populate("student", "fullName avatar").lean(),
             teacherPaymentTable.find({ teacher: teacher._id }).sort({ month: -1 }).limit(24).populate("recordedBy", "fullName").lean(),
-            onlineCourseTable.find({}, "title availability published").sort({ title: 1 }).lean()
+            onlineCourseTable.find({}, "title availability published price").sort({ title: 1 }).lean()
         ]);
         return res.json({
             success: true,
             data: {
-                teacher, performance, allCourses,
+                teacher, performance, allCourses, pay, month: currentMonth(),
                 feedback: feedback.map((f) => ({ _id: f._id, rating: f.feedback.rating, comment: f.feedback.comment, at: f.feedback.at, course: f.course?.title, student: f.student })),
                 payments
             }
@@ -231,16 +243,28 @@ export const update_teacher = async (req, res) => {
     }
 };
 
-// PUT /api/online/teachers/:id/courses  { courses: [ids] } — the online courses this teacher teaches
+// PUT /api/online/teachers/:id/courses  { courses: [{ course, type, amount }] } — the online courses this teacher teaches and
+// how each one pays (utils/teacherPay.js). A plain id keeps that course's current pay (or the monthly salary for a new one).
 export const assign_courses = async (req, res) => {
-    const ids = (Array.isArray(req.body.courses) ? req.body.courses : []).filter(isId);
+    const { terms, error } = readCoursePay(courseTerms(req.body.courses));
+    if (error) return res.status(400).json({ success: false, message: error });
+    const ids = terms.map((p) => p.course);
     try {
         const teacher = await loadTeacher(req.params.id);
         if (!teacher) return res.status(404).json({ success: false, message: "Teacher not found" });
+        const current = teacher.teacher?.coursePay || [];
+        const plain = new Set((Array.isArray(req.body.courses) ? req.body.courses : []).filter((c) => typeof c === "string").map(String));
+        teacher.teacher ??= {};
+        teacher.teacher.coursePay = terms.map((p) => {
+            const kept = plain.has(p.course) && current.find((c) => String(c.course) === p.course);
+            return kept ? { course: kept.course, type: kept.type, amount: kept.amount } : p;
+        });
         if (teacher.status !== "active" && ids.length) return res.status(400).json({ success: false, message: "Reactivate the teacher before assigning courses" });
         const before = await onlineCourseTable.find({ teachers: teacher._id }, "_id").lean();
         await onlineCourseTable.updateMany({ teachers: teacher._id, _id: { $nin: ids } }, { $pull: { teachers: teacher._id } });
         await onlineCourseTable.updateMany({ _id: { $in: ids } }, { $addToSet: { teachers: teacher._id } });
+        await teacher.save();
+
         const added = await onlineCourseTable.find({ _id: { $in: ids.filter((id) => !before.some((b) => String(b._id) === id)) } }, "title").lean();
         if (added.length) {
             inform(teacher._id, { type: "course", title: `Assigned to ${added.map((c) => c.title).join(", ")}`, body: "You can now mark attendance and add lessons.", link: "/online/lessons" });
@@ -286,6 +310,7 @@ export const remove_teacher = async (req, res) => {
         const result = await onlineCourseTable.updateMany({ teachers: teacher._id }, { $pull: { teachers: teacher._id } });
         teacher.teacher ??= {};
         teacher.teacher.salary = 0;
+        teacher.teacher.coursePay = [];
         await teacher.save();
         const note = text(req.body.note, 500);
         inform(teacher._id, { type: "course", title: "Removed from the Online program", body: note });
@@ -293,6 +318,25 @@ export const remove_teacher = async (req, res) => {
             `Hello ${teacher.fullName},`, "", "You are no longer assigned to any online course at Samaale Academy.", ...(note ? ["", `Note: ${note}`] : [])
         ]);
         return res.json({ success: true, message: `Removed from ${result.modifiedCount} course${result.modifiedCount === 1 ? "" : "s"}; monthly salary set to $0` });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// DELETE /api/online/teachers/:id — deletes the teacher's account (auth.controller.js → eraseAccount): they leave every
+// course and can no longer sign in. Paid salaries stay in the books (shown as "Deleted user"); unpaid salary records go.
+export const delete_teacher = async (req, res) => {
+    try {
+        const teacher = await loadTeacher(req.params.id);
+        if (!teacher) return res.status(404).json({ success: false, message: "Teacher not found" });
+        const unpaid = await teacherPaymentTable.find({ teacher: teacher._id, status: { $ne: "paid" } }).lean();
+        if (unpaid.length) {
+            await financeAuditTable.insertMany(unpaid.map((record) => ({ transaction: record._id, action: "deleted", actor: req.account._id, before: record })));
+            await teacherPaymentTable.deleteMany({ _id: { $in: unpaid.map((r) => r._id) } });
+        }
+        const name = teacher.fullName;
+        await eraseAccount(teacher);
+        return res.json({ success: true, message: `${name} has been deleted` });
     } catch (error) {
         return serverError(res, error);
     }
@@ -316,7 +360,8 @@ export const message_teacher = async (req, res) => {
 
 // ---------- teacher salaries ----------
 
-// Teachers on the payroll for a month: everyone with a salary or an online course, plus anyone already recorded
+// Teachers on the payroll for a month: everyone with pay due or an online course, plus anyone already recorded.
+// expected = what they earn that month (salary + fixed courses + share of course fees); amount = the recorded amount, else expected
 const payroll = async (month) => {
     const [teachers, assigned, records] = await Promise.all([
         userTable.find({ role: "teacher", status: { $in: ["active", "suspended"] }, "teacher.program": { $ne: "offline" } }, TEACHER_FIELDS).sort({ fullName: 1 }).lean(),
@@ -325,11 +370,13 @@ const payroll = async (month) => {
     ]);
     const recordOf = Object.fromEntries(records.map((r) => [String(r.teacher), r]));
     const onCourse = new Set(assigned.map(String));
+    const pay = await payFor(teachers, month);
     return teachers
-        .filter((t) => (t.teacher?.salary > 0 && t.status === "active") || onCourse.has(String(t._id)) || recordOf[String(t._id)])
+        .filter((t) => (pay[String(t._id)].total > 0 && t.status === "active") || onCourse.has(String(t._id)) || recordOf[String(t._id)])
         .map((t) => {
             const payment = recordOf[String(t._id)] || null;
-            return { teacher: t, salary: t.teacher?.salary || 0, payment, status: payment?.status || "unpaid", amount: payment?.amount ?? t.teacher?.salary ?? 0 };
+            const breakdown = pay[String(t._id)];
+            return { teacher: t, salary: t.teacher?.salary || 0, expected: breakdown.total, breakdown, payment, status: payment?.status || "unpaid", amount: payment?.amount ?? breakdown.total };
         });
 };
 
@@ -386,16 +433,16 @@ export const save_teacher_payment = async (req, res) => {
     if (!(amount >= 0) || amount > 100000) return res.status(400).json({ success: false, message: "Enter an amount between $0 and $100,000" });
     if (method && !PAYOUT_METHODS.includes(method)) return res.status(400).json({ success: false, message: "Choose a payment method" });
     if (status === "paid" && !method) return res.status(400).json({ success: false, message: "Choose how the salary was paid" });
-    if (status === "paid" && method !== "cash" && !reference) return res.status(400).json({ success: false, message: "Enter the transaction ID or reference" });
     const paidAt = status === "paid" ? (req.body.paidAt ? new Date(req.body.paidAt) : new Date()) : null;
     if (paidAt && (isNaN(paidAt) || paidAt > new Date(Date.now() + 86400000))) return res.status(400).json({ success: false, message: "Check the payment date" });
     try {
         const teacher = await loadTeacher(teacherId);
         if (!teacher) return res.status(404).json({ success: false, message: "Teacher not found" });
         const before = await teacherPaymentTable.findOne({ teacher: teacher._id, month }).lean();
+        const breakdown = (await payFor([teacher.toObject()], month))[String(teacher._id)];
         const record = await teacherPaymentTable.findOneAndUpdate(
             { teacher: teacher._id, month },
-            { amount, status, method: status === "paid" ? method : method || "", reference, paidAt, note: text(req.body.note, 500), recordedBy: req.account._id },
+            { amount, breakdown, status, method: status === "paid" ? method : method || "", reference, paidAt, note: text(req.body.note, 500), recordedBy: req.account._id },
             { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
         );
         await financeAuditTable.create({ transaction: record._id, action: before ? "updated" : "created", actor: req.account._id, before, after: record.toObject() });
@@ -430,9 +477,9 @@ export const save_teacher_payment = async (req, res) => {
 export const generate_payroll = async (req, res) => {
     const month = MONTH_RE.test(req.body.month || "") ? req.body.month : currentMonth();
     try {
-        const rows = (await payroll(month)).filter((r) => !r.payment && r.salary > 0 && r.teacher.status === "active");
+        const rows = (await payroll(month)).filter((r) => !r.payment && r.expected > 0 && r.teacher.status === "active");
         if (rows.length) {
-            const inserted = await teacherPaymentTable.insertMany(rows.map((r) => ({ teacher: r.teacher._id, month, amount: r.salary, status: "pending", recordedBy: req.account._id })), { ordered: false })
+            const inserted = await teacherPaymentTable.insertMany(rows.map((r) => ({ teacher: r.teacher._id, month, amount: r.expected, breakdown: r.breakdown, status: "pending", recordedBy: req.account._id })), { ordered: false })
                 .catch((error) => { if (error.code !== 11000) throw error; });
             if (inserted?.length) await financeAuditTable.insertMany(inserted.map((record) => ({ transaction: record._id, action: "created", actor: req.account._id, after: record.toObject() })));
         }
@@ -461,8 +508,8 @@ export const export_teacher_payments = async (req, res) => {
     try {
         const rows = await payroll(month);
         return sendCsv(res, `teacher-payments-${month}.csv`,
-            ["Teacher", "Employee ID", "Email", "Month", "Monthly salary (USD)", "Amount (USD)", "Status", "Method", "Reference", "Paid on", "Note"],
-            rows.map((r) => [r.teacher.fullName, r.teacher.teacher?.employeeId, r.teacher.email, month, r.salary, r.amount, r.status,
+            ["Teacher", "Employee ID", "Email", "Month", "Monthly salary (USD)", "Earned from courses (USD)", "Expected (USD)", "Amount (USD)", "Status", "Method", "Reference", "Paid on", "Note"],
+            rows.map((r) => [r.teacher.fullName, r.teacher.teacher?.employeeId, r.teacher.email, month, r.salary, Math.round((r.expected - r.salary) * 100) / 100, r.expected, r.amount, r.status,
                 METHOD_NAMES[r.payment?.method] || "", r.payment?.reference, r.payment?.paidAt ? new Date(r.payment.paidAt).toISOString().slice(0, 10) : "", r.payment?.note]));
     } catch (error) {
         return serverError(res, error);
@@ -472,13 +519,15 @@ export const export_teacher_payments = async (req, res) => {
 // GET /api/online/my-payments (teachers)
 export const my_payments = async (req, res) => {
     try {
-        const me = await userTable.findById(req.account._id, "fullName teacher.salary teacher.payout teacher.employeeId").lean();
+        const me = await userTable.findById(req.account._id, "fullName teacher.salary teacher.coursePay teacher.payout teacher.employeeId").lean();
+        const pay = (await payFor([me], currentMonth()))[String(me._id)];
         const records = await teacherPaymentTable.find({ teacher: req.account._id }).sort({ month: -1 }).limit(36).lean();
         const year = currentMonth().slice(0, 4);
         return res.json({
             success: true,
             data: {
                 salary: me.teacher?.salary || 0,
+                pay, month: currentMonth(),
                 payout: me.teacher?.payout || null,
                 employeeId: me.teacher?.employeeId,
                 records,

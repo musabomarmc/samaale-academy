@@ -1,5 +1,6 @@
 import liveClassTable, { LIVE_PLATFORMS } from "../models/liveClass.model.js";
 import onlineCourseTable from "../models/onlineCourse.model.js";
+import onlineLessonTable from "../models/onlineLesson.model.js";
 import applicationTable from "../models/application.model.js";
 import userTable from "../models/auth.model.js";
 import transporter from "../config/email.js";
@@ -7,10 +8,10 @@ import { inform } from "../utils/notify.js";
 import { feeDue } from "./onlineFees.controller.js";
 import { serverError } from "../utils/http.js";
 
-// Live classes of the Online program: held in our own live room (platform "samaale", see live/liveServer.js) or on Zoom,
-// Google Meet, Teams or any video-call link.
-// Teachers and admins schedule them; students of the course (fee paid) see them in their classroom and join
-// from 15 minutes before the start until the class ends. Reminders go out a day before and 30 minutes before.
+// Live classes of the Online program. A live class is part of a lesson (one per lesson): teachers schedule, change,
+// cancel or remove it from the lesson; students see it in that lesson, with a countdown, and join from 15 minutes
+// before the start until the class ends. Held in our own live room (platform "samaale", see live/liveServer.js) or on
+// Zoom, Google Meet, Teams or any video-call link. Reminders go out a day before and 30 minutes before.
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -70,7 +71,7 @@ const studentsOf = async (courseId) => {
 
 // Shape for staff
 const shapeForStaff = (live) => ({
-    _id: live._id, course: live.course, title: live.title, startsAt: live.startsAt, endsAt: endsAt(live), durationMinutes: live.durationMinutes,
+    _id: live._id, course: live.course, lesson: live.lesson, title: live.title, startsAt: live.startsAt, endsAt: endsAt(live), durationMinutes: live.durationMinutes,
     platform: live.platform, joinUrl: live.joinUrl, passcode: live.passcode, notes: live.notes, recordingUrl: live.recordingUrl,
     cancelled: live.cancelled, state: stateOf(live), joinedCount: live.joined?.length || 0, createdAt: live.createdAt,
     startedAt: live.startedAt || null, endedAt: live.endedAt || null
@@ -78,29 +79,23 @@ const shapeForStaff = (live) => ({
 
 // Shape for students: the link itself is only handed out by join_live_class, when the class is open
 export const shapeForStudent = (live, studentId) => ({
-    _id: live._id, title: live.title, startsAt: live.startsAt, endsAt: endsAt(live), durationMinutes: live.durationMinutes,
+    _id: live._id, lesson: live.lesson, title: live.title, startsAt: live.startsAt, endsAt: endsAt(live), durationMinutes: live.durationMinutes,
     platform: live.platform, notes: live.notes, cancelled: live.cancelled, state: stateOf(live),
     recordingUrl: stateOf(live) === "ended" ? live.recordingUrl || "" : "",
     opensAt: new Date(new Date(live.startsAt).getTime() - OPENS_BEFORE),
     joined: (live.joined || []).some((j) => String(j.student) === String(studentId))
 });
 
-// The classroom's live classes: everything upcoming (or happening now), and past ones from the last 60 days
-export const liveClassesForStudent = async (courseId, studentId) => {
-    const since = new Date(Date.now() - 60 * 24 * HOUR);
-    const list = await liveClassTable.find({ course: courseId, startsAt: { $gte: since } }).sort({ startsAt: 1 }).lean();
-    const shaped = list.map((l) => shapeForStudent(l, studentId));
-    return {
-        upcoming: shaped.filter((l) => ["upcoming", "opening", "live"].includes(l.state)),
-        past: shaped.filter((l) => l.state === "ended").reverse(),
-        cancelled: shaped.filter((l) => l.state === "cancelled" && new Date(l.startsAt) > new Date())
-    };
+// Each lesson's live class: { [lessonId]: shape } (staff see the link; students only through join_live_class)
+export const liveForLessons = async (lessonIds, studentId = null) => {
+    const list = await liveClassTable.find({ lesson: { $in: lessonIds } }).lean();
+    return Object.fromEntries(list.map((l) => [String(l.lesson), studentId ? shapeForStudent(l, studentId) : shapeForStaff(l)]));
 };
 
 // Reads the class form. Returns { values } or { error }.
 const readForm = (body) => {
     const title = text(body.title, 120);
-    if (!title) return { error: "Give the class a title" };
+    if (!title) return { error: "Give the live class a title" };
     const date = String(body.date || ""), time = String(body.time || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Choose the date and time of the class (Somalia time)" };
     const startsAt = new Date(`${date}T${time}:00+03:00`);
@@ -122,9 +117,9 @@ const tellCourse = async (live, account, { title, body, email }) => {
     const course = await onlineCourseTable.findById(live.course, "title teachers").lean();
     const students = await studentsOf(live.course);
     const teachers = (course?.teachers || []).filter((t) => String(t) !== String(account?._id));
-    const message = { type: "live", title, body: `${course?.title || ""} · ${somaliClassTime(live.startsAt)} (Somalia time)`, link: `/online/classroom/${live.course}` };
+    const message = { type: "live", title, body: `${course?.title || ""} · ${somaliClassTime(live.startsAt)} (Somalia time)`, link: `/online/classroom/${live.course}?lesson=${live.lesson}` };
     inform(students, message);
-    inform(teachers, { ...message, link: "/online/live" });
+    inform(teachers, { ...message, link: `/online/lessons?course=${live.course}` });
     if (email) {
         const people = await userTable.find({ _id: { $in: [...students, ...teachers] }, status: "active" }, "email fullName firstName").lean();
         for (const p of people) notify(p.email, email.subject(course), [`Hello ${p.fullName || p.firstName},`, "", ...email.lines(course)]);
@@ -133,7 +128,7 @@ const tellCourse = async (live, account, { title, body, email }) => {
 
 // ---------- staff ----------
 
-// GET /api/online/live?course=&when=upcoming|past
+// GET /api/online/live?course=&when=upcoming|past — an overview of the lessons' live classes (each managed in its lesson)
 export const list_live_classes = async (req, res) => {
     try {
         const ids = await manageableCourseIds(req.account);
@@ -145,7 +140,7 @@ export const list_live_classes = async (req, res) => {
         // (a class the teacher ended early also counts as past, even before its planned start)
         if (past) filter.$or = [{ startsAt: { $lt: now } }, { endedAt: { $ne: null } }];
         else Object.assign(filter, { endedAt: null, startsAt: { $gte: new Date(now - 8 * HOUR) } });
-        const list = await liveClassTable.find(filter).sort({ startsAt: past ? -1 : 1 }).limit(200).populate("course", "title").lean();
+        const list = await liveClassTable.find(filter).sort({ startsAt: past ? -1 : 1 }).limit(200).populate("course", "title").populate("lesson", "title").lean();
         const shaped = list.map((l) => ({ ...shapeForStaff(l), course: l.course }))
             .filter((l) => (past ? l.state === "ended" || (l.cancelled && new Date(l.startsAt) < now) : l.state !== "ended"));
         const courses = await onlineCourseTable.find({ _id: { $in: ids } }, "title").sort({ title: 1 }).lean();
@@ -155,85 +150,99 @@ export const list_live_classes = async (req, res) => {
     }
 };
 
-// POST /api/online/live  { course, title, date, time, durationMinutes, joinUrl, passcode?, notes? }
-export const create_live_class = async (req, res) => {
+// ---------- a lesson's live class (staff) ----------
+
+// The lesson, if this staff member manages its course
+const lessonFor = async (req) => {
+    const lesson = isId(req.params.id) ? await onlineLessonTable.findById(req.params.id, "title course") : null;
+    return lesson && (await canManage(req.account, lesson.course)) ? lesson : null;
+};
+const announceCancel = (live, account) => tellCourse(live, account, {
+    title: `Live class cancelled: ${live.title}`,
+    email: {
+        subject: () => `Live class cancelled: ${live.title}`,
+        lines: (course) => [`The live class "${live.title}" of ${course?.title || "your course"} on ${somaliClassTime(live.startsAt)} (Somalia time) has been cancelled.`]
+    }
+});
+
+// PUT /api/online/lessons/:id/live  { title?, date, time, durationMinutes, platform, joinUrl, passcode?, notes?, recordingUrl? }
+// Schedules the lesson's live class, or changes it (a new time is announced again)
+export const save_lesson_live = async (req, res) => {
     try {
-        if (!(await canManage(req.account, req.body.course))) return res.status(404).json({ success: false, message: "Course not found" });
-        const { values, error } = readForm(req.body);
+        const lesson = await lessonFor(req);
+        if (!lesson) return res.status(404).json({ success: false, message: "Lesson not found" });
+        const { values, error } = readForm({ ...req.body, title: text(req.body.title, 120) || lesson.title });
         if (error) return res.status(400).json({ success: false, message: error });
-        if (values.startsAt < new Date(Date.now() - 5 * MINUTE)) return res.status(400).json({ success: false, message: "Choose a time in the future" });
-        const live = await liveClassTable.create({ ...values, course: req.body.course, createdBy: req.account._id });
-        tellCourse(live, req.account, {
-            title: `Live class: ${live.title}`,
-            email: {
-                subject: (course) => `Live class: ${live.title} — ${course?.title || ""}`,
-                lines: (course) => [
-                    `A live class has been scheduled for ${course?.title || "your course"}: ${live.title}.`,
-                    `When: ${somaliClassTime(live.startsAt)} (Somalia time), ${live.durationMinutes} minutes.`,
-                    "Join from your classroom on Samaale Academy. The join button opens 15 minutes before the class."
-                ]
-            }
-        });
-        return res.status(201).json({ success: true, message: "Live class scheduled. The students have been told.", data: shapeForStaff(live) });
+        const existing = await liveClassTable.findOne({ lesson: lesson._id });
+        const moved = !existing || values.startsAt.getTime() !== existing.startsAt.getTime();
+        if (moved && values.startsAt < new Date(Date.now() - 5 * MINUTE)) return res.status(400).json({ success: false, message: "Choose a time in the future for the live class" });
+
+        if (!existing) {
+            const live = await liveClassTable.create({ ...values, course: lesson.course, lesson: lesson._id, createdBy: req.account._id });
+            tellCourse(live, req.account, {
+                title: `Live class: ${live.title}`,
+                email: {
+                    subject: (course) => `Live class: ${live.title} — ${course?.title || ""}`,
+                    lines: (course) => [
+                        `A live class has been scheduled in ${course?.title || "your course"}: ${live.title}.`,
+                        `When: ${somaliClassTime(live.startsAt)} (Somalia time), ${live.durationMinutes} minutes.`,
+                        "Join from the lesson in your classroom on Samaale Academy. The join button opens 15 minutes before the class."
+                    ]
+                }
+            });
+            return res.status(201).json({ success: true, message: "Live class scheduled. The students have been told.", data: shapeForStaff(live) });
+        }
+
+        Object.assign(existing, values);
+        if (moved) {
+            // a new time: its own reminders, and a class that had already happened starts afresh
+            existing.reminders = {};
+            if (existing.endedAt || existing.startedAt) Object.assign(existing, { startedAt: null, endedAt: null });
+            existing.cancelled = false;
+        }
+        await existing.save();
+        if (moved) tellCourse(existing, req.account, { title: `Live class moved: ${existing.title}` });
+        return res.json({ success: true, message: moved ? "Live class updated. The students have been told the new time." : "Live class updated", data: shapeForStaff(existing) });
     } catch (error) {
         return serverError(res, error);
     }
 };
 
-// PUT /api/online/live/:id
-export const update_live_class = async (req, res) => {
+// POST /api/online/lessons/:id/live/cancel  { cancelled }
+export const cancel_lesson_live = async (req, res) => {
     try {
-        const live = isId(req.params.id) ? await liveClassTable.findById(req.params.id) : null;
-        if (!live || !(await canManage(req.account, live.course))) return res.status(404).json({ success: false, message: "Live class not found" });
-        const { values, error } = readForm(req.body);
-        if (error) return res.status(400).json({ success: false, message: error });
-        const moved = values.startsAt.getTime() !== live.startsAt.getTime();
-        if (moved && values.startsAt < new Date(Date.now() - 5 * MINUTE)) return res.status(400).json({ success: false, message: "Choose a time in the future" });
-        Object.assign(live, values);
-        if (moved) live.reminders = {};        // a new time gets its own reminders
-        await live.save();
-        if (moved && !live.cancelled) tellCourse(live, req.account, { title: `Live class moved: ${live.title}` });
-        return res.json({ success: true, message: moved ? "Live class updated. The students have been told the new time." : "Live class updated", data: shapeForStaff(live) });
-    } catch (error) {
-        return serverError(res, error);
-    }
-};
-
-// POST /api/online/live/:id/cancel  { cancelled }
-export const cancel_live_class = async (req, res) => {
-    try {
-        const live = isId(req.params.id) ? await liveClassTable.findById(req.params.id) : null;
-        if (!live || !(await canManage(req.account, live.course))) return res.status(404).json({ success: false, message: "Live class not found" });
+        const lesson = await lessonFor(req);
+        const live = lesson ? await liveClassTable.findOne({ lesson: lesson._id }) : null;
+        if (!live) return res.status(404).json({ success: false, message: "This lesson has no live class" });
         const cancelled = req.body.cancelled !== false;
         if (live.cancelled === cancelled) return res.json({ success: true, data: shapeForStaff(live) });
-        if (!cancelled && live.startsAt < new Date()) return res.status(400).json({ success: false, message: "This class time has passed. Schedule a new class instead." });
+        if (!cancelled && live.startsAt < new Date()) return res.status(400).json({ success: false, message: "This class time has passed. Choose a new time instead." });
         live.cancelled = cancelled;
         await live.save();
-        tellCourse(live, req.account, {
-            title: cancelled ? `Live class cancelled: ${live.title}` : `Live class back on: ${live.title}`,
-            ...(cancelled && {
-                email: {
-                    subject: () => `Live class cancelled: ${live.title}`,
-                    lines: (course) => [`The live class "${live.title}" of ${course?.title || "your course"} on ${somaliClassTime(live.startsAt)} (Somalia time) has been cancelled.`]
-                }
-            })
-        });
+        if (cancelled) announceCancel(live, req.account);
+        else tellCourse(live, req.account, { title: `Live class back on: ${live.title}` });
         return res.json({ success: true, message: cancelled ? "Live class cancelled. The students have been told." : "Live class restored", data: shapeForStaff(live) });
     } catch (error) {
         return serverError(res, error);
     }
 };
 
-// DELETE /api/online/live/:id
-export const delete_live_class = async (req, res) => {
+// Removes a lesson's live class; students are told if it had not happened yet
+export const removeLessonLive = async (lessonId, account) => {
+    const live = await liveClassTable.findOne({ lesson: lessonId });
+    if (!live) return false;
+    if (!live.cancelled && ["upcoming", "opening"].includes(stateOf(live))) announceCancel(live, account);
+    await live.deleteOne();
+    return true;
+};
+
+// DELETE /api/online/lessons/:id/live
+export const delete_lesson_live = async (req, res) => {
     try {
-        const live = isId(req.params.id) ? await liveClassTable.findById(req.params.id) : null;
-        if (!live || !(await canManage(req.account, live.course))) return res.status(404).json({ success: false, message: "Live class not found" });
-        if (stateOf(live) === "upcoming" || stateOf(live) === "opening") {
-            return res.status(400).json({ success: false, message: "Cancel the class first, so the students are told" });
-        }
-        await live.deleteOne();
-        return res.json({ success: true, message: "Live class deleted" });
+        const lesson = await lessonFor(req);
+        if (!lesson) return res.status(404).json({ success: false, message: "Lesson not found" });
+        if (!(await removeLessonLive(lesson._id, req.account))) return res.status(404).json({ success: false, message: "This lesson has no live class" });
+        return res.json({ success: true, message: "Live class removed from the lesson" });
     } catch (error) {
         return serverError(res, error);
     }
@@ -294,7 +303,7 @@ export const liveClassReminders = async (now = new Date()) => {
             subject: () => `Reminder: live class ${live.title}`,
             lines: (course) => [
                 `Reminder: the live class "${live.title}" of ${course?.title || "your course"} is on ${somaliClassTime(live.startsAt)} (Somalia time).`,
-                "Join from your classroom on Samaale Academy. The join button opens 15 minutes before the class."
+                "Join from the lesson in your classroom on Samaale Academy. The join button opens 15 minutes before the class."
             ]
         }
     }));

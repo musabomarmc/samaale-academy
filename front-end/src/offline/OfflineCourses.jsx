@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart3, BookOpen, Eye, Film, Layers, Loader2, Pencil, PlusCircle, ShieldCheck, Upload } from "lucide-react";
+import { BarChart3, BookOpen, CheckCircle2, Eye, EyeOff, Film, Loader2, Pencil, PlusCircle, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import CourseLogo from "../components/CourseLogo.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge } from "../online/onlineKit.jsx";
-import { PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
-import { courses as catalog, formatMinutes } from "./courses.js";
+import { Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import CourseLearners from "./CourseLearners.jsx";
+import { formatMinutes, loadCustomCourses } from "./courses.js";
 import { iconFor } from "../components/techIcons.js";
 import { COLORS, STATUS, money } from "./offlineKit.jsx";
 import { useT } from "../i18n/online.js";
@@ -38,11 +40,15 @@ const Card = ({ cover, icon, color, title, badges, meta, actions }) => (
     </li>
 );
 
-// Offline → Self-paced courses: the built-in courses and the ones created here, with a button to create a new one
+// Offline → Self-paced courses: every course created here, with a button to create a new one
 const OfflineCourses = () => {
     const t = useT();
     const { user, OfflineRequest } = useApi();
     const [result, setResult] = useState(null);
+    const [message, setMessage] = useState(null);
+    const [busy, setBusy] = useState("");
+    const [round, setRound] = useState(0);
+    const [learnersOf, setLearnersOf] = useState(null);
     const admin = user?.role === "admin";
 
     useEffect(() => {
@@ -50,11 +56,39 @@ const OfflineCourses = () => {
         OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setResult(res));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [round]);
+
+    // Publish / unpublish / delete from the card
+    const run = async (name, request) => {
+        setBusy(name);
+        const res = await request();
+        setBusy("");
+        setMessage({ ok: res.success, text: res.message });
+        if (res.success) {
+            loadCustomCourses();
+            setRound((n) => n + 1);
+        }
+    };
+    const setPublished = async (c, published) => {
+        if (!published && !(await confirmDialog({
+            title: t("Hide \"{{title}}\" from the catalog?", { title: c.title }),
+            message: t("Learners can no longer find or open it. Nothing is deleted, and you can publish it again at any time."),
+            confirmLabel: t("Unpublish"), tone: "danger"
+        }))) return;
+        run(`publish-${c._id}`, () => OfflineRequest(`/manage/courses/${c._id}/publish`, { method: "PATCH", body: { published } }));
+    };
+    const remove = async (c) => {
+        if (!(await confirmDialog({
+            title: t("Delete \"{{title}}\"?", { title: c.title }),
+            message: `${t("Its sections, lessons and notes are deleted. This cannot be undone.")}${c.status === "published" ? ` ${t("To keep it, unpublish it instead.")}` : ""}`,
+            confirmLabel: t("Delete course"), tone: "danger"
+        }))) return;
+        run(`delete-${c._id}`, () => OfflineRequest(`/manage/courses/${c._id}`, { method: "DELETE" }));
+    };
+    const spin = (name, Icon) => (busy === name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />);
 
     if (!result) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
     const created = result.data || [];
-    const builtIn = result.builtIn || [];
     const waiting = created.filter((c) => c.status === "pending");
 
     return (
@@ -65,6 +99,8 @@ const OfflineCourses = () => {
                 <Link to="/offline/videos" className={secondaryButton}><Upload className="h-4 w-4" /> {t("Upload a video")}</Link>
                 <Link to="/offline/dashboard" className={secondaryButton}><BarChart3 className="h-4 w-4" /> {t("Report")}</Link>
             </PageHeading>
+
+            <Notice message={message} />
 
             {admin && waiting.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
@@ -88,40 +124,33 @@ const OfflineCourses = () => {
                                 badges={<Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>}
                                 meta={<>
                                     <VideoLine videos={c.videos} pending={c.pendingVideos} lessons={c.lessons} />
+                                    {admin && (
+                                        <p className="flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"><Users className="h-3 w-3" /> {t("{{n}} learners", { n: c.learners || 0 })}</span>
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{t("{{n}} bought", { n: c.buyers || 0 })}</span>
+                                        </p>
+                                    )}
                                     <p className="text-xs text-gray-500 dark:text-gray-400">{[c.createdBy?.fullName, c.minutes ? formatMinutes(c.minutes) : null, money(c.price)].filter(Boolean).join(" · ")}</p>
                                 </>}
                                 actions={<>
+                                    {admin && <button type="button" onClick={() => setLearnersOf(c)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-700"><Users className="h-3.5 w-3.5" /> {t("Learners")}</button>}
                                     <Link to={`/offline/courses/${c._id}`} className={smallLink}><Pencil className="h-3.5 w-3.5" /> {t("Edit")}</Link>
                                     <Link to={`/offline/videos?course=${c.slug}`} className={smallLink}><Upload className="h-3.5 w-3.5" /> {t("Upload videos")}</Link>
                                     <Link to={`/learn/${c.slug}`} className={smallLink}><Eye className="h-3.5 w-3.5" /> {t("Preview")}</Link>
+                                    {admin && (c.status === "published"
+                                        ? <button type="button" disabled={Boolean(busy)} onClick={() => setPublished(c, false)} className={`${smallLink} border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-900 dark:text-amber-300 dark:hover:bg-amber-950/30`}>{spin(`publish-${c._id}`, EyeOff)} {t("Unpublish")}</button>
+                                        : c.status === "draft" && <button type="button" disabled={Boolean(busy)} onClick={() => setPublished(c, true)} className={`${smallLink} border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/30`}>{spin(`publish-${c._id}`, CheckCircle2)} {t("Publish")}</button>)}
+                                    {(admin || (c.status === "draft" && !c.publishedAt && String(c.createdBy?._id || c.createdBy) === String(user?._id))) && (
+                                        <button type="button" disabled={Boolean(busy)} onClick={() => remove(c)} aria-label={t("Delete course")} title={t("Delete course")}
+                                            className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950/40">{spin(`delete-${c._id}`, Trash2)} {t("Delete")}</button>
+                                    )}
                                 </>} />
                         ))}
                     </ul>
                 )}
             </section>
 
-            <section>
-                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">{t("Built-in courses")}</h2>
-                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {builtIn.map((b) => {
-                        const entry = catalog.find((c) => c.id === b.id) || {};
-                        return (
-                            <Card key={b.id} icon={entry.icon} color={entry.color} title={b.title}
-                                badges={<Badge tone="bg-white/90 text-sky-700 dark:bg-gray-900/80 dark:text-sky-300">{t("Built-in")}</Badge>}
-                                meta={<VideoLine videos={b.videos} pending={b.pendingVideos} lessons={b.lessons} />}
-                                actions={<>
-                                    {admin && (
-                                        <Link to={`/offline/courses/built-in/${b.id}`} className={smallLink}>
-                                            <Layers className="h-3.5 w-3.5" /> {t("Edit lessons")}
-                                        </Link>
-                                    )}
-                                    <Link to={`/offline/videos?course=${b.id}`} className={smallLink}><Upload className="h-3.5 w-3.5" /> {t("Upload videos")}</Link>
-                                    {entry.courseLink && <Link to={entry.courseLink} className={smallLink}><Eye className="h-3.5 w-3.5" /> {t("Open")}</Link>}
-                                </>} />
-                        );
-                    })}
-                </ul>
-            </section>
+            {learnersOf && <CourseLearners course={learnersOf} onClose={() => setLearnersOf(null)} />}
         </Page>
     );
 };

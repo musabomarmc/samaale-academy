@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BadgeDollarSign, Check, Download, Gift, HandCoins, Hourglass, Loader2, Receipt, Search, Wallet, X } from "lucide-react";
+import { BadgeDollarSign, Check, Download, Gift, HandCoins, Hourglass, Loader2, Receipt, Search, Wallet, X, BadgePercent } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState, StatCard } from "../components/DashboardKit.jsx";
 import { Badge, FEE_METHODS, FEE_STATUS, FormField, dateLabel, inputClass } from "./onlineKit.jsx";
-import { Modal, Notice, PageHeading, money, primaryButton, secondaryButton } from "./teachingKit.jsx";
+import { Modal, Notice, PageHeading, money, primaryButton, secondaryButton, modalActions } from "./teachingKit.jsx";
 import { formatSomaliTime } from "../utils/paymentSms.js";
 import { useT } from "../i18n/online.js";
 
@@ -31,7 +31,7 @@ const SettleDialog = ({ row, mode, onClose, onDone }) => {
         onDone(res.message);
     };
     return (
-        <Modal title={mode === "waive" ? t("Waive the fee") : t("Record a payment")} onClose={onClose}>
+        <Modal title={mode === "waive" ? t("Waive the fee") : t("Record a payment")} Icon={mode === "waive" ? BadgePercent : Wallet} onClose={onClose}>
             <form onSubmit={submit} className="space-y-4">
                 <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-700 dark:bg-gray-800/60 dark:text-gray-300"><strong>{row.student?.fullName}</strong> · {row.course?.title} · {money(due)} {t("remaining")}</p>
                 {mode === "record" && (
@@ -51,7 +51,7 @@ const SettleDialog = ({ row, mode, onClose, onDone }) => {
                     <input value={form.note} required={mode === "waive"} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />
                 </FormField>
                 {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-                <div className="flex justify-end gap-2">
+                <div className={modalActions}>
                     <button type="button" onClick={onClose} className={secondaryButton}>{t("Cancel")}</button>
                     <button type="submit" disabled={busy} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {mode === "waive" ? t("Waive fee") : t("Save payment")}</button>
                 </div>
@@ -202,7 +202,7 @@ const CourseFees = () => {
 
             <div className="rounded-3xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                 {!current ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
+                    <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
                 ) : !current.success ? (
                     <p className="p-6 text-sm text-red-600">{current.message}</p>
                 ) : !current.data.length ? (

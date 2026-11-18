@@ -7,7 +7,7 @@ import { useT, tr } from "../i18n/online.js";
 export const ACCENTS = {
     student: {
         get label() { return tr("Student"); },
-        ring: "focus:ring-indigo-500 focus:border-indigo-500",
+        ring: "focus:ring-indigo-500/15 focus:border-indigo-500",
         button: "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200",
         bar: "bg-indigo-600",
         text: "text-indigo-600 hover:text-indigo-800",
@@ -18,7 +18,7 @@ export const ACCENTS = {
     },
     teacher: {
         get label() { return tr("Teacher"); },
-        ring: "focus:ring-emerald-500 focus:border-emerald-500",
+        ring: "focus:ring-emerald-500/15 focus:border-emerald-500",
         button: "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200",
         bar: "bg-emerald-600",
         text: "text-emerald-600 hover:text-emerald-800",
@@ -29,7 +29,7 @@ export const ACCENTS = {
     },
     admin: {
         get label() { return tr("Admin"); },
-        ring: "focus:ring-rose-500 focus:border-rose-500",
+        ring: "focus:ring-rose-500/15 focus:border-rose-500",
         button: "bg-rose-600 hover:bg-rose-700 shadow-rose-200",
         bar: "bg-rose-600",
         text: "text-rose-600 hover:text-rose-800",
@@ -47,8 +47,10 @@ export const AccentProvider = ({ role, children }) => (
 export const useAccent = () => useContext(AccentContext);
 
 const inputClass = (accent, error, extra = "") =>
-    `w-full px-4 py-2.5 border rounded-xl outline-none transition text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 ${
-        error ? "border-red-300 bg-red-50/50 focus:ring-red-500 focus:border-red-500" : `border-gray-300 bg-gray-50/60 ${accent.ring}`
+    `w-full px-4 py-3 border rounded-xl outline-none transition duration-150 text-[15px] text-gray-900 placeholder-gray-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] focus:bg-white focus:ring-4 ${
+        error
+            ? "border-red-300 bg-red-50/60 focus:ring-red-500/15 focus:border-red-500"
+            : `border-gray-200 bg-gray-50/70 hover:border-gray-300 ${accent.ring}`
     } ${extra}`;
 
 // label, hint and error may be English (they are translated here) or already translated
@@ -58,13 +60,13 @@ export const Field = ({ label, htmlFor, required, error, hint, children, classNa
     return (
         <div className={className}>
             {label && (
-                <label htmlFor={htmlFor} className="block text-sm font-semibold text-gray-700 mb-1.5">
+                <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-gray-700 mb-1.5">
                     {t(label)}
                     {required ? <span className="text-red-500 ml-0.5">*</span> : <span className="text-gray-400 font-normal ml-1">{t("(optional)")}</span>}
                 </label>
             )}
             {children}
-            {error ? <p className="text-xs text-red-600 mt-1.5">{t(error)}</p> : hint && <p className="text-xs text-gray-400 mt-1.5">{typeof hint === "string" ? t(hint) : hint}</p>}
+            {error ? <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-red-600"><AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />{t(error)}</p> : hint && <p className="text-xs text-gray-400 mt-1.5">{typeof hint === "string" ? t(hint) : hint}</p>}
         </div>
     );
 };
@@ -122,6 +124,63 @@ export const PasswordField = ({ label, required, hint, error, className, ...prop
                 </button>
             </div>
         </Field>
+    );
+};
+
+// The server's password rule (back-end/utils/signupValidation.js): at least `min` characters, a letter and a number
+export const passwordRuleError = (password, min = 8) =>
+    password.length < min ? "At least {{min}} characters"
+        : !(/[A-Za-z]/.test(password) && /[0-9]/.test(password)) ? "Include at least one letter and one number"
+            : null;
+
+const STRENGTH = [
+    { label: "Too weak", bar: "bg-red-500", text: "text-red-600" },
+    { label: "Weak", bar: "bg-orange-500", text: "text-orange-600" },
+    { label: "Fair", bar: "bg-amber-500", text: "text-amber-600" },
+    { label: "Good", bar: "bg-lime-500", text: "text-lime-700" },
+    { label: "Strong", bar: "bg-green-600", text: "text-green-700" }
+];
+
+// 0 (too weak) … 4 (strong): length first, then variety of characters
+export const passwordScore = (password, min = 8) => {
+    if (!password || password.length < min) return 0;
+    let score = 1;
+    if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+    if (/[0-9]/.test(password) && /[A-Za-z]/.test(password)) score += 1;
+    if (/[^A-Za-z0-9]/.test(password)) score += 1;
+    if (password.length >= 12) score += 1;
+    return Math.min(4, score);
+};
+
+// Strength bar and the rule checklist, shown under a new-password field
+export const PasswordStrength = ({ password, min = 8 }) => {
+    const t = useT();
+    if (!password) return null;
+    const score = passwordScore(password, min);
+    const level = STRENGTH[score];
+    const rules = [
+        [password.length >= min, t("At least {{min}} characters", { min })],
+        [/[A-Za-z]/.test(password), t("A letter")],
+        [/[0-9]/.test(password), t("A number")],
+        [/[^A-Za-z0-9]/.test(password) || password.length >= 12, t("A symbol or 12+ characters (recommended)")]
+    ];
+    return (
+        <div className="mt-2" aria-live="polite">
+            <div className="flex gap-1" aria-hidden="true">
+                {[1, 2, 3, 4].map((i) => (
+                    <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${score >= i ? level.bar : "bg-gray-200"}`} />
+                ))}
+            </div>
+            <p className={`mt-1 text-xs font-semibold ${level.text}`}>{t("Password strength: {{level}}", { level: t(level.label) })}</p>
+            <ul className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">
+                {rules.map(([ok, text]) => (
+                    <li key={text} className={`flex items-center gap-1.5 text-xs ${ok ? "text-green-700" : "text-gray-500"}`}>
+                        {ok ? <Check className="h-3.5 w-3.5" /> : <span className="h-3.5 w-3.5 inline-flex items-center justify-center">•</span>}
+                        {text}
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 };
 

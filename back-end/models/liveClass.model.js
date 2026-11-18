@@ -1,13 +1,15 @@
 import mongoose from "mongoose";
 
-// A live class of an Online course. "samaale" classes are held inside the website (the live room, /online/live/:id/room);
-// the others are held on Zoom, Google Meet or another video-call service, with a link.
-// Students in the course (fee paid) see it in their classroom; the join link opens shortly before it starts.
+// A live class: an optional part of a lesson, like its video and documents. It never exists on its own: every live
+// class belongs to one lesson (one live class per lesson), and students reach it through that lesson.
+// "samaale" classes are held inside the website (the live room, /online/live/:id/room); the others are held on Zoom,
+// Google Meet or another video-call service, with a link. The join button opens shortly before it starts.
 export const LIVE_PLATFORMS = ["samaale", "zoom", "meet", "teams", "other"];
 
 const liveClassSchema = new mongoose.Schema(
     {
         course: { type: mongoose.Schema.Types.ObjectId, ref: "online_courses", required: true, index: true },
+        lesson: { type: mongoose.Schema.Types.ObjectId, ref: "online_lessons", required: true, unique: true },
         title: { type: String, required: true, trim: true },
         startsAt: { type: Date, required: true, index: true },
         durationMinutes: { type: Number, default: 60, min: 10, max: 480 },

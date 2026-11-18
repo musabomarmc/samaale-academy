@@ -52,7 +52,7 @@ const DevicesTab = () => {
             )}
 
             {!result ? (
-                <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-6 sm:py-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
             ) : (
                 <>
                     <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">

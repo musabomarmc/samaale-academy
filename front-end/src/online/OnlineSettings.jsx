@@ -56,12 +56,10 @@ const previewRate = (c, rules) => {
     return total ? Math.round(((c.present + c.late * rules.lateWeight) / total) * 100) : null;
 };
 
-const PAYMENT_NAMES = { evc: "EVC Plus", merchant: "EVC Plus Merchant", zaad: "Zaad", sahal: "Sahal", edahab: "eDahab" };
-
 // The academy-wide settings as the server stores them (empty = use the default)
 const platformOf = (p = {}) => ({
-    defaultLanguage: p.defaultLanguage || "auto", accountName: p.accountName || "",
-    paymentNumbers: { ...p.paymentNumbers }, planPrices: { ...p.planPrices }, coursePrices: { ...p.coursePrices },
+    defaultLanguage: p.defaultLanguage || "auto",
+    disabledPayments: [...(p.disabledPayments || [])], planPrices: { ...p.planPrices }, coursePrices: { ...p.coursePrices },
     trialDays: p.trialDays ?? "", trialDailyVideos: p.trialDailyVideos ?? "", maxDevices: p.maxDevices ?? "",
     idleMinutes: p.idleMinutes ?? 0, inactiveDays: p.inactiveDays ?? 0
 });
@@ -199,15 +197,19 @@ const OnlineSettings = () => {
                         </Row>
                     </Card>
 
-                    <Card Icon={Smartphone} title={t("Payment numbers")} text={t("Where learners send plan payments and course fees. Leave a box empty to use the number shown in grey.")}>
-                        {Object.entries(PAYMENT_NAMES).map(([id, name]) => (
-                            <Row key={id} label={name} htmlFor={`pay-${id}`}>
-                                <input id={`pay-${id}`} inputMode="tel" value={pl.paymentNumbers[id] || ""} onChange={(e) => setPl({ paymentNumbers: { ...pl.paymentNumbers, [id]: e.target.value } })} placeholder={info.defaults?.paymentNumbers?.[id]} className={`${inputClass} font-mono sm:w-56`} />
-                            </Row>
-                        ))}
-                        <Row label={t("Account name")} hint={t("Shown next to the numbers at checkout.")} htmlFor="accountName">
-                            <input id="accountName" value={pl.accountName} onChange={(e) => setPl({ accountName: e.target.value })} placeholder={info.defaults?.accountName} className={`${inputClass} sm:w-56`} />
-                        </Row>
+                    <Card Icon={Smartphone} title={t("Payment numbers")} text={t("Where learners send plan payments and course fees. The names and numbers are set in the server's .env file; switch each one on or off here.")}>
+                        {(info.payments || []).length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">{t("No payment number is set in .env yet.")}</p>}
+                        {(info.payments || []).map((m) => {
+                            const on = !pl.disabledPayments.includes(m.id);
+                            return (
+                                <Row key={m.id} htmlFor={`pay-${m.id}`}
+                                    label={<span className="flex flex-wrap items-center gap-2">{m.name} {!on && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase text-gray-500 dark:bg-gray-800">{t("Off")}</span>}</span>}
+                                    hint={<span className="font-mono">{m.number}<span className="font-sans">{[m.provider, m.accountName].filter(Boolean).map((x) => ` · ${x}`).join("")}</span></span>}>
+                                    <Toggle id={`pay-${m.id}`} label={`${m.name} ${m.number}`} checked={on}
+                                        onChange={(v) => setPl({ disabledPayments: v ? pl.disabledPayments.filter((id) => id !== m.id) : [...pl.disabledPayments, m.id] })} />
+                                </Row>
+                            );
+                        })}
                     </Card>
 
                     <Card Icon={Tag} title={t("Prices and free trial")} text={t("Self-paced video courses: plans, and single courses bought one at a time. Leave a price empty to keep the default (in grey).")}>
@@ -271,7 +273,7 @@ const OnlineSettings = () => {
                                 </label>
                             ))}
                         </div>
-                        <p className="relative mt-5 text-5xl font-extrabold" aria-live="polite">{rate == null ? "—" : `${rate}%`}</p>
+                        <p className="relative mt-5 text-4xl sm:text-5xl font-extrabold" aria-live="polite">{rate == null ? "—" : `${rate}%`}</p>
                         <p className={`relative mt-1 text-sm font-semibold ${rate != null && rate < (a.lowThreshold || 0) ? "text-amber-300" : "text-emerald-300"}`}>
                             {rate == null ? t("No classes counted") : rate < (a.lowThreshold || 0) ? t("Under {{lowThreshold}}%: flagged as low attendance", { lowThreshold: a.lowThreshold }) : t("Good attendance")}
                         </p>

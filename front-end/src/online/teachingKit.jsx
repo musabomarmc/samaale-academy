@@ -6,10 +6,11 @@ import { useT, tr, formatDate, languageHeaders } from "../i18n/online.js";
 
 // ---------- videos ----------
 
-// Lessons saved before videos had to be uploaded may still hold a YouTube / Vimeo link
+// A lesson's video link (utils/videoLink.js): the address of its player (direct MP4 / WebM links play in <video>)
 export const embedUrl = (video) => {
-    if (!video?.id) return null;
+    if (!video?.id || video.provider === "file") return null;
     if (video.provider === "youtube") return `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`;
+    if (video.provider === "drive") return `https://drive.google.com/file/d/${video.id}/preview`;
     return `https://player.vimeo.com/video/${video.id}?dnt=1${video.hash ? `&h=${video.hash}` : ""}`;
 };
 
@@ -39,11 +40,13 @@ export const fileSize = (bytes = 0) => (bytes >= 1048576 ? `${(bytes / 1048576).
 export const VideoEmbed = ({ video, file, title }) => {
     const t = useT();
     const src = embedUrl(video);
-    if (file?.filename) {
+    // the uploaded video plays first; a direct MP4 / WebM link plays in the same player
+    const direct = !file?.filename && video?.provider === "file" ? video.id : null;
+    if (file?.filename || direct) {
         return (
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl shadow-blue-950/20 ring-1 ring-black/5">
                 {/* preload="metadata": only the first bytes load until the student presses play (low-bandwidth friendly) */}
-                <video src={lessonFileUrl(file)} title={title || t("Lesson video")} controls preload="metadata" playsInline controlsList="nodownload" className="absolute inset-0 h-full w-full" />
+                <video src={direct || lessonFileUrl(file)} title={title || t("Lesson video")} controls preload="metadata" playsInline controlsList="nodownload" className="absolute inset-0 h-full w-full" />
             </div>
         );
     }
@@ -78,6 +81,11 @@ export const PAY_STATUS = {
 
 // "8 Oct 2026, 18:00" in the reader's language
 export const whenText = (date) => formatDate(date, { day: true, month: "short", year: true, time: true });
+// A lesson length in minutes as "45 min", "1 h" or "1 h 30 min"
+export const durationText = (minutes) => {
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    return h ? (m ? tr("{{h}} h {{m}} min", { h, m }) : tr("{{h}} h", { h })) : tr("{{n}} min", { n: m });
+};
 export const money = (n) => `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const monthLabel = (month, style = "long") => formatDate(`${month}-01T00:00:00Z`, { month: style, year: true, timeZone: "UTC" });
 export const shiftMonth = (month, by) => {
@@ -131,8 +139,9 @@ export const Notice = ({ message }) => message && (
     <p role="status" className={`animate-fade-in rounded-xl px-4 py-3 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300" : "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300"}`}>{message.text}</p>
 );
 
-// Dialog over the page; closes on Escape or the backdrop
-export const Modal = ({ title, onClose, children, wide }) => {
+// Dialog over the page; closes on Escape or the backdrop.
+// Icon and subtitle are optional; put the form's buttons in <div className={modalActions}> so they stay in view.
+export const Modal = ({ title, subtitle, Icon, onClose, children, wide }) => {
     const t = useT();
     useEffect(() => {
         const onKey = (e) => e.key === "Escape" && onClose();
@@ -147,12 +156,25 @@ export const Modal = ({ title, onClose, children, wide }) => {
     return (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
             <div role="dialog" aria-modal="true" aria-label={title}
-                className={`animate-fade-in max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-6 shadow-2xl dark:bg-gray-900 sm:rounded-3xl ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
-                <div className="mb-5 flex items-center justify-between gap-4">
-                    <h2 className="text-lg font-bold text-gray-900 dark:text-white">{title}</h2>
-                    <button type="button" onClick={onClose} aria-label={t("Close")} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800"><X className="h-5 w-5" /></button>
+                className={`animate-fade-in flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-gray-900 dark:ring-white/10 sm:rounded-3xl ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"}`}>
+                <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-600 px-6 pb-5 pt-6 text-white">
+                    <span className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10" aria-hidden />
+                    <span className="pointer-events-none absolute -bottom-20 right-20 h-36 w-36 rounded-full bg-white/[0.06]" aria-hidden />
+                    <div className="relative flex items-center gap-4">
+                        {Icon && (
+                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur">
+                                <Icon className="h-5 w-5" aria-hidden />
+                            </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-lg font-bold leading-tight">{title}</h2>
+                            {subtitle && <p className="mt-0.5 text-sm text-blue-100">{subtitle}</p>}
+                        </div>
+                        <button type="button" onClick={onClose} aria-label={t("Close")}
+                            className="shrink-0 rounded-xl p-2 text-white/80 transition hover:bg-white/15 hover:text-white"><X className="h-5 w-5" /></button>
+                    </div>
                 </div>
-                {children}
+                <div className="flex-1 overflow-y-auto overscroll-contain p-6">{children}</div>
             </div>
         </div>
     );
@@ -169,5 +191,14 @@ export const PageHeading = ({ eyebrow = "Online program", title, text, children 
     </div>
 );
 
-export const primaryButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60";
-export const secondaryButton = "inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 disabled:opacity-60";
+export const primaryButton =
+    "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 " +
+    "transition duration-150 hover:from-blue-700 hover:to-indigo-700 hover:shadow-blue-600/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60";
+export const secondaryButton =
+    "inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm shadow-gray-900/[0.03] " +
+    "transition duration-150 hover:border-gray-300 hover:bg-gray-50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 " +
+    "dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-gray-600 dark:hover:bg-gray-800";
+// The buttons row at the end of a form inside <Modal>: sticks to the bottom of the dialog while the form scrolls
+export const modalActions =
+    "sticky -bottom-6 z-10 -mx-6 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t border-gray-100 bg-gray-50/95 px-6 py-4 backdrop-blur " +
+    "dark:border-gray-800 dark:bg-gray-950/90 sm:flex-row sm:justify-end";

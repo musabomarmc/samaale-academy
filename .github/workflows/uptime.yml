@@ -1,0 +1,53 @@
+# Outside uptime monitor: every 10 minutes GitHub checks the live site from its own servers, so you hear about it
+# even when the whole VPS is down (the cron health check on the server cannot report that).
+# Setup (GitHub → the repository → Settings → Secrets and variables → Actions):
+#   Variables → New repository variable:  SITE_URL = https://samaaleacademy.com
+#   Secrets   → New repository secret:    ALERT_WEBHOOK_URL = your Slack / Discord / Google Chat webhook (optional)
+# Without SITE_URL the job does nothing. A failed run also sends GitHub's own "workflow failed" email to you.
+# GitHub may delay scheduled runs by a few minutes when it is busy.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: ${{ vars.SITE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            back-end/scripts/health-check.js
+            back-end/utils/alerts.js
+          sparse-checkout-cone-mode: false
+      # remembers the last result between runs, so an outage alerts once and the recovery once
+      - uses: actions/cache/restore@v4
+        with:
+          path: .health-state.json
+          key: uptime-state-${{ github.run_id }}
+          restore-keys: uptime-state-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the site
+        run: node back-end/scripts/health-check.js --url "${{ vars.SITE_URL }}" --no-local
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          HEALTH_STATE_FILE: .health-state.json
+          APP_URL: ${{ vars.SITE_URL }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .health-state.json
+          key: uptime-state-${{ github.run_id }}

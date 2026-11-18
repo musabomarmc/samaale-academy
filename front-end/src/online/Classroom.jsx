@@ -25,7 +25,7 @@ const Classroom = () => {
         <Page>
             <PageHeading title={t("My classroom")} text={t("Your online courses: watch the lessons, take the quizzes and hand in assignments.")} />
             {!list ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !list.length ? (
                 <div className="rounded-3xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={GraduationCap} title={t("You are not enrolled in an online course yet")} text={t("Once an application is approved, the course appears here.")}

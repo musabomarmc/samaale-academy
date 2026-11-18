@@ -17,7 +17,8 @@ const courseVideoSchema = new mongoose.Schema(
             filename: { type: String, required: true },
             originalName: String,
             mimeType: String,
-            size: Number
+            size: Number,
+            durationSeconds: Number      // how long it plays (read from the file: utils/videoDuration.js)
         },
         status: { type: String, enum: COURSE_VIDEO_STATUSES, default: "pending", index: true },
         note: { type: String, default: "" },               // the teacher's message to the admin

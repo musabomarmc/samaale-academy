@@ -174,34 +174,59 @@ export const PRICED_PLAN_IDS = BASE_PLANS.filter((plan) => plan.price > 0).map((
 export const BASE_PLAN_PRICES = Object.fromEntries(BASE_PLANS.filter((plan) => plan.price > 0).map((plan) => [plan.id, plan.price]));
 export const BASE_TRIAL = { days: BASE_PLANS[0].days, dailyVideoLimit: BASE_PLANS[0].dailyVideoLimit };
 
-// Where students send mobile-money payments: the number set in Online → Settings, else PAYMENT_<ID>_NUMBER in .env, else the number here.
-const PAYMENT_METHODS = [
+// Where students send mobile-money payments. Every number is set in .env, one block per method:
+//   PAYMENT_METHODS=evc,merchant,zaad,sahal,edahab      which methods exist, in this order (leave out to use these five)
+//   PAYMENT_EVC_NAME=EVC Plus                           the name shown to students
+//   PAYMENT_EVC_NUMBER=0612285780                       the number they send money to
+//   PAYMENT_EVC_PROVIDER=Hormuud Telecom                (optional) the company
+//   PAYMENT_EVC_ACCOUNT=Samaale Academy                 (optional) the account name; else PAYMENT_ACCOUNT_NAME
+// A method without a number is not offered. Admins switch each one on or off in Online → Settings.
+const BUILT_IN_METHODS = [
     { id: "evc", name: "EVC Plus", provider: "Hormuud Telecom", number: "0612285780" },
     { id: "merchant", name: "EVC Plus Merchant", provider: "Hormuud Telecom", number: "612870" },
     { id: "zaad", name: "Zaad", provider: "Telesom", number: "636773" },
     { id: "sahal", name: "Sahal", provider: "Golis Telecom", number: "60707290" },
     { id: "edahab", name: "eDahab", provider: "Somtel", number: "62285780" }
 ];
+const PAYMENT_ID_RE = /^[a-z0-9_]{2,20}$/;
+const env = (id, key) => String(process.env[`PAYMENT_${id.toUpperCase()}_${key}`] || "").trim();
 
-export const PAYMENT_METHOD_IDS = PAYMENT_METHODS.map((method) => method.id);
+export const PAYMENT_ACCOUNT_NAME = () => String(process.env.PAYMENT_ACCOUNT_NAME || "").trim() || "Samaale Academy";
 
-export const paymentMethods = () => PAYMENT_METHODS
-    .map((method) => ({ ...method, number: onlineSettings().platform?.paymentNumbers?.[method.id] || process.env[`PAYMENT_${method.id.toUpperCase()}_NUMBER`] || method.number }))
-    .filter((method) => method.number);
+// Every method in .env (active or not), with its name, number, provider and account name
+export const allPaymentMethods = () => {
+    const listed = String(process.env.PAYMENT_METHODS || "").split(",").map((id) => id.trim().toLowerCase()).filter((id) => PAYMENT_ID_RE.test(id));
+    const ids = listed.length ? [...new Set(listed)] : BUILT_IN_METHODS.map((m) => m.id);
+    return ids.map((id) => {
+        const builtIn = BUILT_IN_METHODS.find((m) => m.id === id) || {};
+        return {
+            id,
+            name: env(id, "NAME") || builtIn.name || id.toUpperCase(),
+            provider: env(id, "PROVIDER") || builtIn.provider || "",
+            number: env(id, "NUMBER") || builtIn.number || "",
+            accountName: env(id, "ACCOUNT") || PAYMENT_ACCOUNT_NAME()
+        };
+    }).filter((m) => m.number);
+};
 
-export const PAYMENT_ACCOUNT_NAME = () => onlineSettings().platform?.accountName || process.env.PAYMENT_ACCOUNT_NAME || "Samaale Academy";
+// The methods students can use now: the ones in .env that an admin has not switched off
+export const paymentMethods = () => {
+    const off = onlineSettings().platform?.disabledPayments || [];
+    return allPaymentMethods().filter((m) => !off.includes(m.id));
+};
+export const paymentMethodIds = () => paymentMethods().map((m) => m.id);
+// Every method's name by id (also switched-off ones, for payments made before)
+export const paymentMethodName = (id) => allPaymentMethods().find((m) => m.id === id)?.name || (id === "card" ? "Mastercard / Visa" : id);
 
-// The built-in numbers and names (Settings shows them as placeholders)
-export const DEFAULT_PAYMENT_METHODS = PAYMENT_METHODS;
 
-// Lessons per course, used to decide when a course is complete (mirror of the front-end catalog).
-// Courses created in Offline → Courses are added to these lists while the server runs (utils/selfPacedCourses.js).
-export const COURSE_LESSONS = { reactjs: 17, "react-native": 12, nodejs: 6, javascript: 9 };
-export const COURSE_NAMES = { reactjs: "React.js", "react-native": "React Native", nodejs: "Node.js", javascript: "JavaScript" };
+// Lessons per course (to know when a course is complete) and course names. Filled while the server runs with the
+// courses published in Offline → Courses (utils/selfPacedCourses.js).
+export const COURSE_LESSONS = {};
+export const COURSE_NAMES = {};
 
-// Buying one self-paced course with a single payment. Admins set the prices in Online → Settings.
-export const BASE_COURSE_PRICES = { reactjs: 5, "react-native": 5, nodejs: 5, javascript: 5 };
-// Courses created in Offline → Courses carry their own price (filled in by utils/selfPacedCourses.js)
+// Fixed course prices that admins could override in Online → Settings (none since the built-in courses were removed)
+export const BASE_COURSE_PRICES = {};
+// Each course created in Offline → Courses carries its own price (filled in by utils/selfPacedCourses.js)
 export const CUSTOM_COURSE_PRICES = {};
 export const coursePrices = () => {
     const saved = onlineSettings().platform?.coursePrices || {};

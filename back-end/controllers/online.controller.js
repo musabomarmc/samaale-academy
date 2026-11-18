@@ -32,6 +32,11 @@ const notify = (to, subject, lines) =>
 const text = (value, max = 5000) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const PHONE_RE = /^\+?[0-9\s-]{7,20}$/;
 const TEACHER_FIELDS = "fullName firstName lastName avatar teacher.specialization";
+// Visitors only see teachers whose accounts are active (a suspended or deleted teacher drops off the course page)
+const ACTIVE_TEACHER = { status: "active", role: { $in: ["teacher", "admin"] } };
+// What students may see: published, and taught by at least one teacher (a course without a teacher stays hidden)
+export const VISIBLE = { published: true, "teachers.0": { $exists: true } };
+const NEEDS_TEACHER = "Assign a teacher before publishing the course";
 
 const slugify = (title) => title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "course";
 const uniqueSlug = async (title, ignoreId) => {
@@ -61,7 +66,7 @@ const publicCourse = (course, counts) => {
         _id: course._id, slug: course.slug, title: course.title, summary: course.summary, description: course.description,
         template: course.template, language: course.language, billing: "monthly",
         coverImage: imageUrl(course.coverImage), heroImage: imageUrl(course.heroImage),
-        category: course.category, level: course.level, price: course.price, durationWeeks: course.durationWeeks,
+        category: course.category, level: course.level, price: course.price, durationWeeks: course.durationWeeks, durationMonths: course.durationMonths,
         availability: course.availability, schedule: course.schedule, requirements: course.requirements,
         documentsRequired: course.documentsRequired, documentsNote: course.documentsNote, roadmap: course.roadmap,
         teachers: course.teachers, capacity: course.capacity,
@@ -126,13 +131,19 @@ const readCourseForm = (body) => {
     if (!ONLINE_AVAILABILITY.includes(body.availability)) return { error: "Choose whether the course is open, upcoming or closed" };
     const price = Number(body.price);
     if (!(price >= 0) || price > 10000) return { error: "Enter a price between $0 and $10,000" };
-    const durationWeeks = Number(body.durationWeeks);
+    // Length in months (the admin form); older callers may still send weeks
+    const durationMonths = body.durationMonths === undefined || body.durationMonths === "" ? null : Number(body.durationMonths);
+    if (durationMonths !== null && (!Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 24)) return { error: "Duration must be 1–24 months" };
+    const durationWeeks = durationMonths ? Math.round(durationMonths * 52 / 12) : Number(body.durationWeeks);
     if (!Number.isInteger(durationWeeks) || durationWeeks < 1 || durationWeeks > 104) return { error: "Duration must be 1–104 weeks" };
     const capacity = Number(body.capacity || 0);
     if (!Number.isInteger(capacity) || capacity < 0) return { error: "Capacity must be a whole number (0 = no limit)" };
 
     const startDate = body.schedule?.startDate ? new Date(body.schedule.startDate) : null;
-    const endDate = body.schedule?.endDate ? new Date(body.schedule.endDate) : null;
+    // With months, the course ends that many calendar months after it starts
+    const endDate = startDate && durationMonths && !isNaN(startDate)
+        ? new Date(new Date(startDate).setMonth(startDate.getMonth() + durationMonths))
+        : body.schedule?.endDate ? new Date(body.schedule.endDate) : null;
     if ((startDate && isNaN(startDate)) || (endDate && isNaN(endDate))) return { error: "Check the start and end dates" };
     if (startDate && endDate && endDate < startDate) return { error: "The end date must be after the start date" };
     const days = Array.isArray(body.schedule?.days) ? body.schedule.days.filter((d) => WEEK_DAYS.includes(d)) : [];
@@ -148,7 +159,7 @@ const readCourseForm = (body) => {
             template: template?.id || "",
             coverImage: readImage(body.coverImage), heroImage: readImage(body.heroImage),
             language: TEACHING_LANGUAGES.includes(body.language) ? body.language : "so", contactPhone: text(body.contactPhone, 30),
-            title, category: body.category, level: body.level, availability: body.availability, price, durationWeeks, capacity,
+            title, category: body.category, level: body.level, availability: body.availability, price, durationWeeks, ...(durationMonths && { durationMonths }), capacity,
             summary: text(body.summary, 200), description: text(body.description), requirements: text(body.requirements, 2000),
             documentsRequired: body.documentsRequired === true, documentsNote: text(body.documentsNote, 300),
             published: body.published === true,
@@ -176,15 +187,20 @@ const validTeacherIds = async (ids) => {
 
 // GET /api/online/courses?category&level&teacher&maxPrice&maxWeeks&q
 export const list_courses = async (req, res) => {
-    const filter = { published: true, availability: { $in: ["open", "upcoming"] } };
+    const filter = { ...VISIBLE, availability: { $in: ["open", "upcoming"] } };
     if (ONLINE_CATEGORIES.includes(req.query.category)) filter.category = req.query.category;
     if (ONLINE_LEVELS.includes(req.query.level)) filter.level = req.query.level;
     if (/^[a-f0-9]{24}$/i.test(req.query.teacher || "")) filter.teachers = req.query.teacher;
     if (req.query.maxPrice !== undefined && req.query.maxPrice !== "") filter.price = { $lte: Number(req.query.maxPrice) || 0 };
-    if (Number(req.query.maxWeeks) > 0) filter.durationWeeks = { $lte: Number(req.query.maxWeeks) };
+    // Course length in months; courses saved before months existed are compared by their weeks
+    const maxMonths = Number(req.query.maxMonths);
+    if (maxMonths > 0) filter.$or = [
+        { durationMonths: { $lte: maxMonths } },
+        { durationMonths: { $exists: false }, durationWeeks: { $lte: Math.round(maxMonths * 52 / 12) } }
+    ];
     if (req.query.q) filter.title = { $regex: req.query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 60), $options: "i" };
     try {
-        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate("teachers", TEACHER_FIELDS).lean();
+        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate({ path: "teachers", select: TEACHER_FIELDS, match: ACTIVE_TEACHER }).lean();
         const counts = await applicationCounts(courses.map((c) => c._id));
         const teachers = await userTable.find({ _id: { $in: [...new Set(courses.flatMap((c) => c.teachers.map((t) => String(t._id))))] } }, "fullName").lean();
         return res.json({ success: true, data: courses.map((c) => publicCourse(c, counts[c._id])), teachers, categories: ONLINE_CATEGORIES, levels: ONLINE_LEVELS });
@@ -196,16 +212,17 @@ export const list_courses = async (req, res) => {
 // GET /api/online/catalog — every course the academy offers online, with its open classes (anyone)
 export const public_catalog = async (req, res) => {
     try {
-        const runs = await onlineCourseTable.find({ template: { $ne: "" }, published: true, availability: { $in: ["open", "upcoming"] } }, "template slug availability price schedule.startDate").sort({ "schedule.startDate": 1 }).lean();
+        const runs = await onlineCourseTable.find({ template: { $ne: "" }, ...VISIBLE, availability: { $in: ["open", "upcoming"] } }, "template slug availability price schedule.startDate").sort({ "schedule.startDate": 1 }).lean();
         return res.json({
             success: true,
+            // Only courses with a class students can join: a cancelled, unpublished or teacherless run never shows
             data: ONLINE_CATALOG.map((c) => {
                 const mine = runs.filter((r) => r.template === c.id);
                 return {
                     id: c.id, title: c.title, summary: c.summary, level: c.level, durationWeeks: c.durationWeeks, roadmap: c.roadmap,
                     classes: mine.map((r) => ({ slug: r.slug, availability: r.availability, price: r.price, startDate: r.schedule?.startDate }))
                 };
-            })
+            }).filter((c) => c.classes.length > 0)
         });
     } catch (error) {
         return serverError(res, error);
@@ -215,8 +232,8 @@ export const public_catalog = async (req, res) => {
 // GET /api/online/courses/:slug
 export const get_course = async (req, res) => {
     try {
-        const course = await onlineCourseTable.findOneAndUpdate({ slug: req.params.slug, published: true }, { $inc: { views: 1 } }, { returnDocument: "after" })
-            .populate("teachers", `${TEACHER_FIELDS} teacher.bio`).lean();
+        const course = await onlineCourseTable.findOneAndUpdate({ slug: req.params.slug, ...VISIBLE }, { $inc: { views: 1 } }, { returnDocument: "after" })
+            .populate({ path: "teachers", select: `${TEACHER_FIELDS} teacher.bio`, match: ACTIVE_TEACHER }).lean();
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
         const counts = await applicationCounts([course._id]);
         return res.json({ success: true, data: publicCourse(course, counts[course._id]) });
@@ -248,7 +265,7 @@ export const apply = async (req, res) => {
     if (previousEducation.length < 2) return fail(400, "Tell us your previous education (for example: Secondary school, Diploma, Degree)");
 
     try {
-        const course = await onlineCourseTable.findOne({ _id: req.params.id, published: true });
+        const course = await onlineCourseTable.findOne({ _id: req.params.id, ...VISIBLE });
         if (!course) return fail(404, "Course not found");
         if (course.availability !== "open") return fail(400, course.availability === "upcoming" ? "Applications for this course have not opened yet" : "Applications for this course are closed");
         if (course.documentsRequired && !files.length) return fail(400, `Please upload the required documents${course.documentsNote ? `: ${course.documentsNote}` : ""}`);
@@ -257,16 +274,21 @@ export const apply = async (req, res) => {
             return fail(409, "You have already applied for this course");
         }
 
+        // The system accepts the student straight away (no admin review): the course's enrolled students study together
         const application = await applicationTable.create({
             code: await nextCode(), course: course._id, student: req.account._id, phone, previousEducation, motivation,
-            documents: files.map(describeFile)
+            documents: files.map(describeFile),
+            status: "approved", fee: feeFor(course),
+            review: { reviewedAt: new Date(), note: "Accepted automatically" }
         });
-        notify(process.env.CONTACT_EMAIL || process.env.EMAIL, `[Online application] ${course.title}`, [
-            `${req.account.fullName} (${req.account.email}) applied for ${course.title}.`,
-            `Application ${application.code}. Review it in Online → Applications.`
-        ]);
-        informAdmins({ type: "application", title: `New application: ${course.title}`, body: `${req.account.fullName} applied (${application.code}).`, link: "/online/applications?status=pending" });
-        return res.status(201).json({ success: true, message: `Application ${application.code} received. We will email you when it has been reviewed.`, data: application });
+        welcomeStudent(application, course, req.account);
+        informAdmins({ type: "application", title: `New student: ${course.title}`, body: `${req.account.fullName} joined (${application.code}).`, link: "/online/applications?status=approved" });
+        const due = application.fee?.status === "unpaid";
+        return res.status(201).json({
+            success: true, accepted: true,
+            message: `You're accepted! Application ${application.code}.${due ? " Pay the first month's fee to open your classroom." : ""}`,
+            data: application
+        });
     } catch (error) {
         removeUploadedFiles(req.files);
         if (error.code === 11000) return res.status(409).json({ success: false, message: "You have already applied for this course" });
@@ -278,7 +300,7 @@ export const apply = async (req, res) => {
 export const my_applications = async (req, res) => {
     try {
         const list = await applicationTable.find({ student: req.account._id }).sort({ createdAt: -1 })
-            .populate("course", "title slug schedule category availability").select("-documents").lean();
+            .populate("course", "title slug schedule category level availability coverImage roadmap durationMonths durationWeeks").select("-documents").lean();
         return res.json({ success: true, data: list.map((application) => ({ ...application, fee: shapeFee(application.fee) })) });
     } catch (error) {
         return serverError(res, error);
@@ -376,6 +398,7 @@ export const manage_create = async (req, res) => {
     try {
         // Admins choose the teachers; a teacher who starts a course teaches it
         const teachers = teacher ? [req.account._id] : await validTeacherIds(req.body.teachers);
+        if (!teacher && values.published && !teachers.length) return res.status(400).json({ success: false, message: NEEDS_TEACHER });
         const approval = teacher
             ? { status: submit ? "pending" : "draft", note: note || "", ...(submit && { submittedAt: new Date() }) }
             : { status: "approved", reviewedBy: req.account._id, reviewedAt: new Date() };
@@ -415,11 +438,14 @@ export const manage_update = async (req, res) => {
         if (error) return res.status(400).json({ success: false, message: error });
         // A teacher's run is published by approving it (Approve / Reject), not by the Published box
         if (course.approval?.status && course.approval.status !== "approved") values.published = false;
+        // A cancelled course stays hidden until it is restored
+        if (course.cancelled?.at) values.published = false;
         if (req.body.coverImage === undefined) delete values.coverImage;
         if (req.body.heroImage === undefined) delete values.heroImage;
         if (values.title !== course.title) course.slug = await uniqueSlug(values.title, course._id);
         Object.assign(course, values);
         if (req.account.role === "admin" && Array.isArray(req.body.teachers)) course.teachers = await validTeacherIds(req.body.teachers);
+        if (course.published && !course.teachers.length) return res.status(400).json({ success: false, message: NEEDS_TEACHER });
         await course.save();
         return res.json({ success: true, message: "Course saved", data: course });
     } catch (err) {
@@ -449,7 +475,7 @@ export const manage_review = async (req, res) => {
         for (const t of course.teachers) {
             inform(t._id, decision === "approve"
                 ? { type: "course", title: `Course approved: ${course.title}`, body: "It is published and students can apply now.", link: `/online/courses/${course.slug}` }
-                : { type: "course", title: `Course not approved: ${course.title}`, body: note, link: `/online/manage/${course._id}` });
+                : { type: "course", title: `Course not approved: ${course.title}`, body: note, link: "/online/manage" });
             notify(t.email, decision === "approve" ? `Your course is approved: ${course.title}` : `About your course: ${course.title}`, [
                 `Hello ${t.fullName || t.firstName},`, "",
                 decision === "approve"
@@ -470,12 +496,50 @@ export const manage_publish = async (req, res) => {
     try {
         const course = await manageableCourse(req, req.params.id);
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
+        if (req.body.published === true && !course.teachers?.length) return res.status(400).json({ success: false, message: NEEDS_TEACHER });
+        if (req.body.published === true && course.cancelled?.at) return res.status(400).json({ success: false, message: "Restore the course before publishing it" });
         if (req.body.published === true && course.approval?.status && course.approval.status !== "approved") {
             return res.status(400).json({ success: false, message: "Approve the course before publishing it" });
         }
         course.published = req.body.published === true;
         await course.save();
         return res.json({ success: true, message: course.published ? "Course published" : "Course unpublished", data: course });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// PATCH /api/online/manage/courses/:id/cancel (admins)  { cancelled: true, reason? } | { cancelled: false }
+// Cancelling hides the course and closes applications; its students and teachers are told. Restoring makes it a draft again.
+export const manage_cancel = async (req, res) => {
+    try {
+        const course = await onlineCourseTable.findById(req.params.id);
+        if (!course) return res.status(404).json({ success: false, message: "Course not found" });
+        if (req.body.cancelled === true) {
+            if (course.cancelled?.at) return res.status(400).json({ success: false, message: "This course is already cancelled" });
+            const reason = String(req.body.reason || "").trim().slice(0, 300);
+            course.cancelled = { at: new Date(), by: req.account._id, reason };
+            Object.assign(course, { published: false, availability: "closed" });
+            await course.save();
+            // Students who applied or are enrolled get a message from the system; the teachers are told too
+            const students = await applicationTable.distinct("student", { course: course._id, status: { $in: ["pending", "approved"] } });
+            const teachers = await userTable.find({ _id: { $in: course.teachers } }, "fullName firstName lastName").lean();
+            const names = teachers.map((x) => x.fullName || `${x.firstName} ${x.lastName || ""}`.trim()).join(", ");
+            const why = reason ? `Reason: ${reason}. ` : "";
+            inform(students, {
+                type: "course", title: `The course "${course.title}" was cancelled`,
+                body: `${why}If you need more information, ask your teacher directly${names ? ` (${names})` : ""}.`, link: "/online/my-applications"
+            });
+            inform(course.teachers, {
+                type: "course", title: `The course "${course.title}" was cancelled`,
+                body: `${why}Its students have been told. They may contact you for more information.`, link: "/online/manage"
+            });
+            return res.json({ success: true, message: `"${course.title}" was cancelled`, data: course });
+        }
+        if (!course.cancelled?.at) return res.status(400).json({ success: false, message: "This course is not cancelled" });
+        course.cancelled = { at: null, by: null, reason: "" };
+        await course.save();
+        return res.json({ success: true, message: `"${course.title}" was restored as a draft`, data: course });
     } catch (error) {
         return serverError(res, error);
     }
@@ -539,6 +603,21 @@ export const list_applications = async (req, res) => {
     }
 };
 
+// Tell a student they are accepted (email + notification); used by automatic and manual approval
+const welcomeStudent = (application, course, student, note = "") => {
+    const start = course.schedule?.startDate ? ` Classes start on ${new Date(course.schedule.startDate).toDateString()}.` : "";
+    const due = application.fee?.status === "unpaid" ? ` Pay the first month's fee of ${application.fee.amount} to open your classroom (the fee is monthly).` : "";
+    if (onlineSettings().notifications.emailStudents) notify(student.email, `You're accepted: ${course.title}`, [
+        `Hello ${student.fullName || student.firstName},`,
+        "",
+        `Your application ${application.code} for ${course.title} has been approved.${start}${due}`,
+        ...(note ? ["", `Note: ${note}`] : []),
+        "",
+        due ? "Pay under Online → My applications (EVC Plus, Zaad, Sahal, eDahab or card)." : "You can follow your applications under Online → My applications."
+    ]);
+    inform(student._id, { type: "application", title: `You're accepted: ${course.title}`, body: `Application ${application.code} was approved.${start}${due}`, link: due ? `/online/pay/${application._id}` : "/online/classroom" });
+};
+
 // PATCH /api/online/applications/:id  { decision: "approve" | "reject", note? }
 export const review_application = async (req, res) => {
     const { decision } = req.body;
@@ -559,21 +638,18 @@ export const review_application = async (req, res) => {
         await application.save();
 
         const { course, student } = application;
-        const start = course.schedule?.startDate ? ` Classes start on ${new Date(course.schedule.startDate).toDateString()}.` : "";
-        const due = application.fee?.status === "unpaid" ? ` Pay the first month's fee of $${application.fee.amount} to open your classroom (the fee is monthly).` : "";
-        if (onlineSettings().notifications.emailStudents) notify(student.email, decision === "approve" ? `You're accepted: ${course.title}` : `About your application for ${course.title}`, [
-            `Hello ${student.fullName || student.firstName},`,
-            "",
-            decision === "approve"
-                ? `Your application ${application.code} for ${course.title} has been approved.${start}${due}`
-                : `Your application ${application.code} for ${course.title} was not approved.`,
-            ...(note ? ["", `${decision === "approve" ? "Note" : "Reason"}: ${note}`] : []),
-            "",
-            due ? "Pay under Online → My applications (EVC Plus, Zaad, Sahal, eDahab or card)." : "You can follow your applications under Online → My applications."
-        ]);
-        inform(student._id, decision === "approve"
-            ? { type: "application", title: `You're accepted: ${course.title}`, body: `Application ${application.code} was approved.${start}${due}`, link: due ? `/online/pay/${application._id}` : "/online/classroom" }
-            : { type: "application", title: `Application not approved: ${course.title}`, body: note ? `Reason: ${note}` : "", link: "/online/my-applications" });
+        if (decision === "approve") welcomeStudent(application, course, student, note);
+        else {
+            if (onlineSettings().notifications.emailStudents) notify(student.email, `About your application for ${course.title}`, [
+                `Hello ${student.fullName || student.firstName},`,
+                "",
+                `Your application ${application.code} for ${course.title} was not approved.`,
+                ...(note ? ["", `Reason: ${note}`] : []),
+                "",
+                "You can follow your applications under Online → My applications."
+            ]);
+            inform(student._id, { type: "application", title: `Application not approved: ${course.title}`, body: note ? `Reason: ${note}` : "", link: "/online/my-applications" });
+        }
         return res.json({ success: true, message: decision === "approve" ? "Application approved; the student has been emailed" : "Application rejected; the student has been emailed", data: application });
     } catch (error) {
         return serverError(res, error);

@@ -8,17 +8,24 @@ import path from 'path'
 // so the build does not copy gigabytes of video into dist every time.
 const VIDEO_FOLDERS = ['videos', 'reactjs']
 
-const copyPublicWithoutVideos = () => ({
+const copyPublicWithoutVideos = () => {
+    let pub, dist
+    return {
     name: 'copy-public-without-videos',
     apply: 'build',
+    // the project's own folders, whatever folder the build is started from
+    configResolved(config) {
+        pub = config.publicDir || path.resolve(config.root, 'public')
+        dist = path.resolve(config.root, config.build.outDir)
+    },
     closeBundle() {
-        const pub = path.resolve('public'), dist = path.resolve('dist')
         for (const entry of fs.readdirSync(pub)) {
             if (VIDEO_FOLDERS.includes(entry)) continue
             fs.cpSync(path.join(pub, entry), path.join(dist, entry), { recursive: true })
         }
     }
-})
+    }
+}
 
 // https://vite.dev/config/
 export default defineConfig({

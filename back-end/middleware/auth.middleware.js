@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import sessionTable from "../models/session.model.js";
 import { REVOKED_MESSAGES, inactiveDays } from "../utils/sessions.js";
 import { serverError } from "../utils/http.js";
+import { adminCan } from "../config/adminAccess.js";
 
 const readCookie = (req, name) => {
     const cookies = req.headers.cookie?.split(";") || [];
@@ -13,16 +14,24 @@ const readCookie = (req, name) => {
     return null;
 };
 
+// Only HS256 tokens signed with JWT_SECRET are accepted (never "none" or another algorithm)
+export const JWT_OPTIONS = { algorithms: ["HS256"] };
+
+// The session token: the httpOnly "access_token" cookie, or an "Authorization: Bearer <token>" header
+export const readToken = (req) => {
+    const header = req.headers.authorization;
+    return header?.startsWith("Bearer ") ? header.slice(7) : readCookie(req, "access_token");
+};
+
 const SEEN_EVERY = 5 * 60 * 1000; // refresh "last active" at most every 5 minutes
 
 // For public endpoints that behave differently for signed-in people (e.g. sign-up):
 // the signed-in account's { id, role }, or null when the request has no live session
 export const signedInAccount = async (req) => {
-    const header = req.headers.authorization;
-    const token = header?.startsWith("Bearer ") ? header.slice(7) : readCookie(req, "access_token");
+    const token = readToken(req);
     if (!token) return null;
     try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        const payload = jwt.verify(token, process.env.JWT_SECRET, JWT_OPTIONS);
         const session = payload.sid && await sessionTable.findOne({ sid: payload.sid, user: payload.id });
         if (!session || session.revokedAt || session.expiresAt < new Date()) return null;
         const user = await userTable.findById(payload.id, "role");
@@ -35,8 +44,7 @@ export const signedInAccount = async (req) => {
 // Accepts the token from the "access_token" cookie or an "Authorization: Bearer <token>" header,
 // and checks that this device's session has not been signed out (device limit, settings, password change)
 export const verifyToken = async (req, res, next) => {
-    const header = req.headers.authorization;
-    const token = header?.startsWith("Bearer ") ? header.slice(7) : readCookie(req, "access_token");
+    const token = readToken(req);
 
     if (!token) {
         return res.status(401).json({
@@ -48,7 +56,7 @@ export const verifyToken = async (req, res, next) => {
 
     let payload;
     try {
-        payload = jwt.verify(token, process.env.JWT_SECRET);
+        payload = jwt.verify(token, process.env.JWT_SECRET, JWT_OPTIONS);
     } catch {
         return res.status(401).json({
             success: false,
@@ -96,11 +104,7 @@ export const verifyToken = async (req, res, next) => {
         req.sessionId = payload.sid;
         next();
     } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Server error",
-            error: error.message
-        });
+        return serverError(res, error);
     }
 };
 
@@ -128,12 +132,15 @@ export const requireAdmin = async (req, res, next) => {
         req.account = user;
         next();
     } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Server error",
-            error: error.message
-        });
+        return serverError(res, error);
     }
+};
+
+// Admin access levels (config/adminAccess.js). Use after requireAdmin or requireRoles: admins need the area's
+// level; other roles pass, because their own route checks already decide what they may do.
+export const requireArea = (area) => (req, res, next) => {
+    if (req.account?.role !== "admin" || adminCan(req.account, area)) return next();
+    return res.status(403).json({ success: false, code: "ACCESS_LEVEL", message: "Your admin access level does not include this part" });
 };
 
 // Use after requireAdmin

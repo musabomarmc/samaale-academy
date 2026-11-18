@@ -52,7 +52,8 @@ const userSchema = new mongoose.Schema(
         // pending = waiting for an admin (teacher) or super admin (admin) to approve
         status: {
             type: String,
-            enum: ["active", "pending", "rejected", "suspended"],
+            // "deleted": the person deleted their account; only an anonymous record is kept (auth.controller.js)
+            enum: ["active", "pending", "rejected", "suspended", "deleted"],
             default: "active"
         },
         emailVerified: {
@@ -69,14 +70,6 @@ const userSchema = new mongoose.Schema(
         permissions: {
             type: [String],
             default: []
-        },
-        resetCode: {
-            type: String,
-            default: null
-        },
-        resetCodeExpires: {
-            type: Date,
-            default: null
         },
 
         // Personal & contact details
@@ -131,8 +124,24 @@ const userSchema = new mongoose.Schema(
             industryExperience: Number,
             officeNumber: String,
             bio: String,
-            // Online program: monthly salary in USD and where it is paid
+            // Set by an admin: may this teacher add uploaded lesson videos / video links? (unset = yes; utils/videoAccess.js)
+            videoAccess: {
+                upload: Boolean,
+                link: Boolean,
+                programs: Boolean   // may upload program installers as lesson materials (unset = yes)
+            },
+            // Online program: monthly salary in USD and where it is paid. The salary is paid once a month whatever
+            // the number of courses; on top of it each assigned course can pay its own way (utils/teacherPay.js)
             salary: Number,
+            coursePay: {
+                type: [{
+                    _id: false,
+                    course: { type: mongoose.Schema.Types.ObjectId, ref: "online_courses" },
+                    type: { type: String, enum: ["salary", "fixed", "share"] },   // covered by the salary · $ a month · % of the course's fees
+                    amount: Number                                                  // USD for "fixed", percent (1–100) for "share"
+                }],
+                default: undefined
+            },
             payout: {
                 method: String,
                 number: String

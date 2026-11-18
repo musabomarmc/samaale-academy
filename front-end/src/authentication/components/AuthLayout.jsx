@@ -12,7 +12,7 @@ const AuthLayout = ({ children }) => {
     const t = useT();
 
     return (
-        <div className="relative isolate min-h-screen">
+        <div className="relative isolate min-h-dvh">
             <BrandBackdrop />
             <TrailFollower preset="starlight" />
 
@@ -20,7 +20,7 @@ const AuthLayout = ({ children }) => {
                 <ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">{t("Back to home")}</span>
             </Link>
 
-            <main className={`relative z-10 px-4 sm:px-6 pb-16 ${BELOW_LOGO}`}>
+            <main className={`relative z-10 px-4 sm:px-6 pb-10 sm:pb-16 ${BELOW_LOGO}`}>
                 <div className="mx-auto w-full max-w-xl">{children}</div>
             </main>
         </div>

@@ -7,6 +7,7 @@ import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError
 import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment } from "../utils/payments.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
+import { priceWithCode } from "../utils/discounts.js";
 
 // Buying one self-paced course with a single payment: every lesson of that course, no daily limit, its certificate.
 // Works alongside plans and Online course fees; none of them blocks the others.
@@ -28,6 +29,8 @@ export const shapePurchase = (p) => p && {
     courseName: courseName(p.course),
     price: p.price,
     status: p.status,
+    discount: p.discount?.code ? { code: p.discount.code, amountOff: p.discount.amountOff, originalPrice: p.discount.originalPrice } : undefined,
+    refund: p.refund?.at ? { amount: p.refund.amount, reason: p.refund.reason, method: p.refund.method, at: p.refund.at } : undefined,
     payment: p.payment?.method ? {
         method: p.payment.method, phone: p.payment.phone, paidAt: p.payment.paidAt, amountPaid: p.payment.amountPaid,
         smsText: p.payment.smsText, transactionId: p.payment.transactionId, gatewayTransactionId: p.payment.gatewayTransactionId
@@ -36,7 +39,8 @@ export const shapePurchase = (p) => p && {
     createdAt: p.createdAt
 };
 
-// Checks the course and the learner before a purchase. Returns { course, price, user } or { status, message }.
+// Checks the course and the learner before a purchase, and applies a discount code (body.discountCode).
+// Returns { course, price, discount, user } (price after the discount) or { status, message }.
 const readPurchase = async (req) => {
     const course = String(req.body.course || "");
     const price = coursePrices()[course];
@@ -46,7 +50,9 @@ const readPurchase = async (req) => {
     const existing = await coursePurchaseTable.findOne({ user: user._id, course, status: { $in: ["pending", "active"] } }, "status").lean();
     if (existing?.status === "active") return { status: 400, message: "You already own this course" };
     if (existing?.status === "pending") return { status: 400, message: "Your payment for this course is already waiting for confirmation" };
-    return { course, price, user };
+    const priced = await priceWithCode({ code: req.body.discountCode, kind: "course", item: course, price, userId: user._id });
+    if (priced.error) return { status: 400, message: priced.error };
+    return { course, price: priced.price, discount: priced.discount, user };
 };
 
 // POST /api/purchases/request  { course, method, phone, paidAt, amountPaid, smsText?, transactionId? } — mobile money, confirmed by an admin
@@ -54,7 +60,11 @@ export const request_purchase = async (req, res) => {
     try {
         const found = await readPurchase(req);
         if (found.message) return res.status(found.status).json({ success: false, message: found.message });
-        const { course, price, user } = found;
+        const { course, price, user, discount } = found;
+        if (price === 0) {
+            const free = await coursePurchaseTable.create({ user: user._id, course, price: 0, status: "active", discount, payment: { method: "discount", amountPaid: 0 }, review: { reviewedAt: new Date(), note: discount ? `Free with code ${discount.code}` : "Free course" } });
+            return res.status(201).json({ success: true, message: `${courseName(course)} is yours — free${discount ? " with your discount code" : ""}.`, data: shapePurchase(free) });
+        }
         const { payment, error } = readPaymentClaim(req.body, {
             price,
             tooLittle: (sent) => `You sent $${sent}, but the ${courseName(course)} course costs $${price}. Send the rest, or contact us on WhatsApp.`
@@ -63,7 +73,7 @@ export const request_purchase = async (req, res) => {
         const claimed = await paymentAlreadyClaimed(payment);
         if (claimed) return res.status(409).json({ success: false, message: ALREADY_CLAIMED[claimed] });
 
-        const purchase = await coursePurchaseTable.create({ user: user._id, course, price, status: "pending", payment });
+        const purchase = await coursePurchaseTable.create({ user: user._id, course, price, status: "pending", payment, ...(discount && { discount }) });
         notify(process.env.CONTACT_EMAIL || process.env.EMAIL, `[Course purchase] ${courseName(course)} — $${payment.amountPaid} via ${payment.method.toUpperCase()}`, [
             `${user.fullName || user.firstName} (${user.email}) says they paid for the ${courseName(course)} course ($${price}).`,
             `${payment.method.toUpperCase()}: ${describePayment(payment)} (Somalia time)`,
@@ -85,7 +95,7 @@ export const claim_free_course = async (req, res) => {
         if (found.message) return res.status(found.status).json({ success: false, message: found.message });
         const { course, price, user } = found;
         if (price !== 0) return res.status(400).json({ success: false, message: "This course is not free" });
-        const purchase = await coursePurchaseTable.create({ user: user._id, course, price: 0, status: "active", review: { reviewedAt: new Date(), note: "Free course" } });
+        const purchase = await coursePurchaseTable.create({ user: user._id, course, price: 0, status: "active", ...(found.discount && { discount: found.discount }), review: { reviewedAt: new Date(), note: found.discount ? `Free with code ${found.discount.code}` : "Free course" } });
         return res.status(201).json({ success: true, message: "Free course added to your account", data: shapePurchase(purchase) });
     } catch (error) {
         if (error.code === 11000) return res.status(409).json({ success: false, message: "You already own this course" });
@@ -114,10 +124,11 @@ export const start_purchase_card = async (req, res) => {
     try {
         const found = await readPurchase(req);
         if (found.message) return res.status(found.status).json({ success: false, message: found.message });
-        const { course, price, user } = found;
+        const { course, price, user, discount } = found;
+        if (price === 0) return res.status(400).json({ success: false, message: "This course is free for you: use “Get it free” instead of paying by card." });
         // Only the latest card attempt for this course counts
         await coursePurchaseTable.updateMany({ user: user._id, course, status: "checkout" }, { status: "cancelled" });
-        const purchase = new coursePurchaseTable({ user: user._id, course, price, status: "checkout" });
+        const purchase = new coursePurchaseTable({ user: user._id, course, price, status: "checkout", ...(discount && { discount }) });
         // SAC = Samaale Academy course; the card return page uses the prefix
         purchase.payment = { method: "card", amountPaid: price, gatewayRef: `SAC-${purchase._id}` };
         await purchase.save();

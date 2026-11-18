@@ -93,14 +93,20 @@ export const ScheduleLine = ({ schedule }) => {
 export const teacherNames = (teachers = []) => teachers.map((teacher) => teacher.fullName || `${teacher.firstName} ${teacher.lastName || ""}`.trim()).join(", ");
 
 // Form controls that work in light and dark mode
-export const inputClass = "w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 [color-scheme:light] dark:[color-scheme:dark]";
-export const labelClass = "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
+// Soft grey field that turns white with a blue glow while typing
+export const inputClass =
+    "w-full rounded-xl border border-gray-200 bg-gray-50/70 px-3.5 py-2.5 text-sm text-gray-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] outline-none transition duration-150 " +
+    "placeholder:text-gray-400 hover:border-gray-300 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:opacity-60 " +
+    "dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-100 dark:hover:border-gray-600 dark:focus:border-blue-500 dark:focus:bg-gray-900 [color-scheme:light] dark:[color-scheme:dark]";
+export const labelClass = "mb-1.5 block text-[13px] font-semibold text-gray-700 dark:text-gray-300";
 
-export const FormField = ({ label, hint, children, className = "" }) => (
-    <label className={`block ${className}`}>
-        <span className={labelClass}>{label}</span>
+export const FormField = ({ label, hint, required, children, className = "" }) => (
+    <label className={`group block ${className}`}>
+        <span className={`${labelClass} transition-colors group-focus-within:text-blue-600 dark:group-focus-within:text-blue-400`}>
+            {label}{required && <span className="ml-0.5 text-rose-500">*</span>}
+        </span>
         {children}
-        {hint && <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">{hint}</span>}
+        {hint && <span className="mt-1.5 block text-xs text-gray-500 dark:text-gray-400">{hint}</span>}
     </label>
 );
 
@@ -115,3 +121,13 @@ export const GROUPS = {
 };
 
 export const rateTone = (rate) => (rate === null || rate === undefined ? "text-gray-400" : rate >= 80 ? "text-emerald-600 dark:text-emerald-400" : rate >= 60 ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400");
+
+// Whole months from weeks, for courses (and catalog courses) saved before months existed
+export const monthsFromWeeks = (weeks) => Math.max(1, Math.min(24, Math.round((Number(weeks) || 4) * 12 / 52)));
+
+// A course's length, always in months (fees are monthly)
+export const courseMonths = (course) => course?.durationMonths || monthsFromWeeks(course?.durationWeeks);
+export const durationLabel = (course) => {
+    const n = courseMonths(course);
+    return n === 1 ? tr("1 month") : tr("{{n}} months", { n });
+};

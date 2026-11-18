@@ -37,5 +37,7 @@ export const SECURITY_QUESTIONS = [
 export const emailDomainFor = (role) =>
     (process.env[`${role.toUpperCase()}_EMAIL_DOMAIN`] || "").trim().toLowerCase().replace(/^@/, "");
 
-// Course ids that progress can be saved for (must match front-end/src/pages/Courses/courses.js)
-export const COURSE_IDS = ["reactjs", "react-native", "nodejs", "javascript"];
+// Ids of the self-paced courses learners can take. Filled while the server runs with the courses published in
+// Offline → Courses (utils/selfPacedCourses.js); every check that uses it (progress, plans, trial, purchases,
+// certificates) follows automatically.
+export const COURSE_IDS = [];

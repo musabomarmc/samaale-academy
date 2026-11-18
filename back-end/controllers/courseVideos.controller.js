@@ -8,6 +8,7 @@ import { COURSE_IDS } from "../config/academics.js";
 import { staffCourse } from "../utils/selfPacedCourses.js";
 import { COURSE_NAMES, coursePrices, planById, todayKey } from "../config/plans.js";
 import { COURSE_VIDEO_DIR, VIDEO_RE } from "../config/upload.js";
+import { videoSeconds } from "../utils/videoDuration.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
 
@@ -47,6 +48,19 @@ const studentMayWatch = async (userId, course, lessonId) => {
     return true;
 };
 
+// May the learner open this course's lesson files? Same rules as its videos (purchase, free course, plan, free-trial course),
+// without counting a daily video view.
+export const studentMayOpenCourse = async (userId, course) => {
+    if (await coursePurchaseTable.exists({ user: userId, course, status: "active" })) return true;
+    if (!COURSE_IDS.includes(course)) return false;
+    if (coursePrices()[course] === 0) return true;
+    const now = new Date();
+    const subscription = await subscriptionTable.findOne({ user: userId, status: "active", startsAt: { $lte: now }, expiresAt: { $gt: now } }).sort({ expiresAt: -1 });
+    const plan = subscription && planById(subscription.plan);
+    if (!plan) return false;
+    return (plan.dailyVideoLimit === null && plan.courseLimit === null) || Boolean(subscription.trialCourses?.includes(course));
+};
+
 // The approved video's address for a lesson, or null (used when a learner opens the lesson)
 export const approvedVideo = async (course, lessonId) => {
     const video = await courseVideoTable.findOne({ course, lessonId, status: "approved" }, "file.filename").lean();
@@ -80,8 +94,19 @@ const approve = async (video, adminId, note = "") => {
 export const lessons_with_video = async (req, res) => {
     if (!COURSE_IDS.includes(req.params.course)) return res.status(404).json({ success: false, message: "Unknown course" });
     try {
-        const ids = await courseVideoTable.distinct("lessonId", { course: req.params.course, status: "approved" });
-        return res.json({ success: true, data: ids });
+        const videos = await courseVideoTable.find({ course: req.params.course, status: "approved" }, "lessonId file").lean();
+        // How long each lesson's video plays (seconds), read from the file once and then kept with the video
+        const durations = {};
+        for (const v of videos) {
+            let seconds = v.file?.durationSeconds;
+            if (!seconds && v.file?.filename) {
+                seconds = await videoSeconds(path.join(COURSE_VIDEO_DIR, path.basename(v.file.filename)));
+                if (seconds) await courseVideoTable.updateOne({ _id: v._id }, { $set: { "file.durationSeconds": seconds } });
+            }
+            if (seconds) durations[v.lessonId] = seconds;
+        }
+        // data: the lessons that have a video (as before); durations: { lessonId: seconds }
+        return res.json({ success: true, data: videos.map((v) => v.lessonId), durations });
     } catch (error) {
         return serverError(res, error);
     }
@@ -151,8 +176,8 @@ export const upload_course_video = async (req, res) => {
         const admin = req.account.role === "admin";
         // a built-in course, or a created one (its draft only for its author and admins) whose lesson exists
         const target = await staffCourse(course);
-        const hidden = target && !target.builtIn && target.course.status !== "published" && !admin && String(target.course.createdBy) !== String(req.account._id);
-        const lessonExists = target && (target.builtIn || target.course.sections.some((sec) => sec.lessons.some((l) => l.id === lessonId)));
+        const hidden = target && target.course.status !== "published" && !admin && String(target.course.createdBy) !== String(req.account._id);
+        const lessonExists = target && target.course.sections.some((sec) => sec.lessons.some((l) => l.id === lessonId));
         if (!target || hidden || !lessonExists) {
             removeFile(filename);
             return res.status(400).json({ success: false, message: "Choose the course and the lesson for this video" });

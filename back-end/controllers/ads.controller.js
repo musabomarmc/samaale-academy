@@ -96,7 +96,7 @@ export const admin_list = async (req, res) => {
     }
 };
 
-// The picture is uploaded first through POST /api/online/manage/course-image (staff), then its address is sent here
+// The picture is uploaded first through POST /api/online/manage/course-image (admins), then its address is sent here
 
 const readForm = (body, { partial }) => {
     const values = {};

@@ -7,8 +7,21 @@ export const roleLabel = (user) => tr(
     user?.role === "admin" && user.admin?.accessLevel === "super_admin" ? "Super admin"
         : ({ student: "Student", teacher: "Teacher", admin: "Admin" })[user?.role] || "Member");
 
+// Admin access levels: may this admin open this part? (the server sends user.adminAreas and enforces it too).
+// Not an admin: false. An older saved copy without adminAreas: true until /api/auth/me refreshes it.
+export const adminCan = (user, area) => user?.role === "admin" && (!Array.isArray(user.adminAreas) || user.adminAreas.includes(area));
+
+// Roles & permissions (teachers and students): may this user do it? The server sends user.permissions and enforces it.
+// Admins and older saved copies without the list: true (admins use adminCan).
+export const can = (user, key) => !Array.isArray(user?.permissions) || user.role === "admin" || user.permissions.includes(key);
+
 export const displayName = (user) =>
     user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "";
 
 export const initials = (user) =>
     displayName(user).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("");
+
+// Which lesson videos this account may add (Admin → Teacher videos; the server enforces it too). Admins: both.
+export const videoAccess = (user) => (user?.role === "teacher"
+    ? { upload: user.videoAccess?.upload !== false, link: user.videoAccess?.link !== false }
+    : { upload: true, link: true });

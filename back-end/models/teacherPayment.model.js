@@ -14,6 +14,9 @@ const teacherPaymentSchema = new mongoose.Schema(
         reference: { type: String, default: "" },                          // transaction ID or receipt number
         paidAt: Date,
         note: { type: String, default: "" },
+        // How the month's pay was worked out when the record was saved (utils/teacherPay.js → payFor):
+        // { salary, courses: [{ course, title, type, amount, income?, students?, earned }], total }
+        breakdown: { type: mongoose.Schema.Types.Mixed, default: undefined },
         recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" }
     },
     { timestamps: true }

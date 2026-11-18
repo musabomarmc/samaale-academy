@@ -12,16 +12,26 @@ import coursePurchaseTable from "../models/coursePurchase.model.js";
 import videoViewTable from "../models/videoView.model.js";
 import certificateTable from "../models/certificate.model.js";
 import sessionTable from "../models/session.model.js";
-import { createSession, revokeSessions, maxDevices } from "../utils/sessions.js";
+import notificationTable from "../models/notification.model.js";
+import applicationTable from "../models/application.model.js";
+import onlineCourseTable from "../models/onlineCourse.model.js";
+import { pushSubscriptionTable } from "../utils/push.js";
+import { createSession, revokeSessions, maxDevices, describeDevice } from "../utils/sessions.js";
 import { removeUploadedFiles, AVATAR_DIR, DOCUMENT_DIR } from "../config/upload.js";
 import { issueOtp, checkOtp, OtpError, OTP_COOLDOWN_SECONDS } from "../utils/otp.js";
-import { VALIDATORS, checkEmail, PASSWORD_MIN } from "../utils/signupValidation.js";
-import { signedInAccount } from "../middleware/auth.middleware.js";
-import transporter from "../config/email.js";
+import { VALIDATORS, checkEmail, PASSWORD_MIN, passwordProblem, BCRYPT_ROUNDS } from "../utils/signupValidation.js";
+import { signedInAccount, readToken, JWT_OPTIONS } from "../middleware/auth.middleware.js";
+import { lockedMinutes, recordLoginFailure, clearLoginFailures, firstInWindow } from "../middleware/security.js";
+import passwordResetTable from "../models/passwordReset.model.js";
+import otpTable from "../models/otp.model.js";
+import transporter, { emailConfigured } from "../config/email.js";
 import {
     TEACHING_LANGUAGES, TEACHING_SUBJECTS, ADMIN_OFFICES, ACCESS_LEVELS, SECURITY_QUESTIONS, emailDomainFor
 } from "../config/academics.js";
 import { serverError } from "../utils/http.js";
+import { adminAreasOf } from "../config/adminAccess.js";
+import { permissionsOf } from "../utils/rbac.js";
+import { videoAccessOf } from "../utils/videoAccess.js";
 
 const SIGNUP_ROLES = ["student", "teacher", "admin"];
 // Teachers do not sign up on the website: the academy registers them (Online → Teachers)
@@ -44,15 +54,22 @@ const cookieOptions = {
 const startSession = async (req, res, user, remember) => {
     const sid = await createSession(req, user, remember ? REMEMBER_AGE : 24 * 60 * 60 * 1000);
     if (req.lang && user.language !== req.lang) await userTable.updateOne({ _id: user._id }, { language: req.lang });
-    const token = jwt.sign({ id: user._id.toString(), sid }, process.env.JWT_SECRET, { expiresIn: remember ? "30d" : "1d" });
+    const token = jwt.sign({ id: user._id.toString(), sid }, process.env.JWT_SECRET, { expiresIn: remember ? "30d" : "1d", algorithm: "HS256" });
+    // The token lives only in this httpOnly cookie: page scripts (and so XSS) can never read it
     res.cookie("access_token", token, { ...cookieOptions, maxAge: remember ? REMEMBER_AGE : undefined });
-    return token;
 };
 
 // Remove secrets before sending a user to the client
+// (resetCode / resetCodeExpires: fields of the old reset flow that older user documents may still hold)
 export const publicUser = (user) => {
     const { password, resetCode, resetCodeExpires, ...rest } = user.toObject();
     if (rest.admin) delete rest.admin.securityAnswer;
+    // the parts of the admin area this admin may open (the website hides the rest; the server enforces it)
+    if (rest.role === "admin") rest.adminAreas = adminAreasOf(user);
+    // what a teacher or student may do (Admin → Roles & permissions; the server enforces it too)
+    else rest.permissions = permissionsOf(user);
+    // which lesson videos a teacher may add (Admin → Teacher videos)
+    if (rest.role === "teacher") rest.videoAccess = videoAccessOf(user);
     return rest;
 };
 
@@ -206,7 +223,7 @@ const buildAdmin = async (data) => ({
         twoFactorEnabled: true,
         securityQuestion: data.securityQuestion,
         // Answers are compared case-insensitively, so normalise before hashing
-        securityAnswer: await bcrypt.hash(data.securityAnswer.trim().toLowerCase(), 10),
+        securityAnswer: await bcrypt.hash(data.securityAnswer.trim().toLowerCase(), BCRYPT_ROUNDS),
         backupEmail: data.backupEmail.trim().toLowerCase(),
         inviteCode: data.inviteCode.trim().toUpperCase()
     }
@@ -244,6 +261,10 @@ export const sign_up = async (req, res) => {
     const firstFiles = Object.fromEntries(Object.entries(files).map(([field, list]) => [field, list[0]]));
     const validationError = VALIDATORS[role](data, firstFiles);
     if (validationError) return fail(400, validationError);
+    // Only the profile photo is kept from a sign-up: any other file sent is removed straight away
+    const { profilePhoto, ...unused } = files;
+    removeUploadedFiles(unused);
+    for (const field of Object.keys(unused)) delete files[field];
 
     const email = data.email.trim().toLowerCase();
     let username = text(data.username)?.toLowerCase();
@@ -286,7 +307,7 @@ export const sign_up = async (req, res) => {
             lastName: otherNames.join(" "),
             username,
             email,
-            password: await bcrypt.hash(data.password, 10),
+            password: await bcrypt.hash(data.password, BCRYPT_ROUNDS),
             role,
             avatar: photo ? `/uploads/avatars/${photo.filename}` : undefined,
             dateOfBirth: text(data.dateOfBirth),
@@ -336,7 +357,11 @@ const logAdminAttempt = (req, { user, identifier, success, reason }) =>
 const findByEmailOrUsername = (identifier) =>
     userTable.findOne({ $or: [{ email: identifier }, { username: identifier }] });
 
-const INVALID_LOGIN = "Incorrect email/username or password";
+// One answer for an unknown account, a wrong password and the wrong role, so accounts cannot be discovered
+const INVALID_LOGIN = "Invalid email or password";
+const INVALID_CODE = "Invalid or expired code";
+// Compared against when the account does not exist, so a wrong email takes as long as a wrong password
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), BCRYPT_ROUNDS);
 
 // Sign-in screen, OTP mode: email a one-time code to the account's address
 export const send_login_otp = async (req, res) => {
@@ -357,7 +382,12 @@ export const send_login_otp = async (req, res) => {
             return res.json(sent);
         }
 
-        await issueOtp(user.email, "login");
+        try {
+            await issueOtp(user.email, "login");
+        } catch (error) {
+            // "wait 60s before a new code" only happens for real accounts: answer the same way
+            if (!(error instanceof OtpError)) throw error;
+        }
         return res.json(sent);
     } catch (error) {
         return otpFailure(res, error);
@@ -399,6 +429,13 @@ export const sign_in = async (req, res) => {
         });
     }
 
+    // Too many wrong passwords for this account name (from any address): wait, whether or not the account exists
+    const locked = await lockedMinutes(identifier);
+    if (locked) {
+        res.setHeader("Retry-After", String(locked * 60));
+        return res.status(429).json({ success: false, message: `Too many attempts. Please try again in ${locked} minutes.` });
+    }
+
     try {
         const user = await findByEmailOrUsername(identifier);
         const isAdminAttempt = role === "admin" || user?.role === "admin";
@@ -407,29 +444,42 @@ export const sign_in = async (req, res) => {
             if (isAdminAttempt) await logAdminAttempt(req, { user, identifier, success: false, reason });
             return res.status(status).json({ success: false, message, ...extra });
         };
+        const wrong = async (reason) => {
+            await recordLoginFailure(identifier);
+            return fail(401, otp ? INVALID_CODE : INVALID_LOGIN, reason);
+        };
 
         // Older accounts (customer / employee) are not tied to the role toggle
         const roleMismatch = role && SIGNUP_ROLES.includes(user?.role) && user.role !== role;
-        if (!user || roleMismatch) return fail(401, INVALID_LOGIN, user ? "wrong_role" : "unknown_user");
-
-        if (otp) {
-            if (user.role === "admin") return fail(400, "Admins must sign in with password + 2FA", "otp_mode");
-            const otpError = await checkOtp(user.email, "login", otp);
-            if (otpError) return fail(401, otpError, "bad_otp");
-        } else if (!await bcrypt.compare(password, user.password)) {
-            return fail(401, INVALID_LOGIN, "bad_password");
+        if (!user || roleMismatch) {
+            // Same work as a real check, so the answer time does not reveal whether the account exists
+            if (!otp) await bcrypt.compare(password, DUMMY_HASH);
+            return wrong(user ? "wrong_role" : "unknown_user");
         }
 
+        if (otp) {
+            if (user.role === "admin") return wrong("otp_mode");
+            const otpError = await checkOtp(user.email, "login", otp);
+            if (otpError) return wrong("bad_otp");
+        } else if (!await bcrypt.compare(password, user.password)) {
+            return wrong("bad_password");
+        }
+        await clearLoginFailures(identifier);
+
+        // Only shown after the right password: the account's own state (pending, suspended…)
         const block = accountBlock(user);
         if (block) return fail(block.status, block.message, block.code.toLowerCase(), { code: block.code });
 
         if (user.role === "admin") {
-            await issueOtp(user.email, "two_factor");
+            await issueOtp(user.email, "two_factor").catch((error) => {
+                // a code was sent less than a minute ago: the admin can use that one
+                if (!(error instanceof OtpError)) throw error;
+            });
             await logAdminAttempt(req, { user, identifier, success: true, reason: "password_ok_2fa_sent" });
             const twoFactorToken = jwt.sign(
                 { id: user._id.toString(), purpose: "2fa", remember: !!remember },
                 process.env.JWT_SECRET,
-                { expiresIn: "10m" }
+                { expiresIn: "10m", algorithm: "HS256" }
             );
             return res.status(200).json({
                 success: true,
@@ -439,12 +489,11 @@ export const sign_in = async (req, res) => {
             });
         }
 
-        const token = await startSession(req, res, user, remember);
+        await startSession(req, res, user, remember);
         return res.status(200).json({
             success: true,
             message: "Sign in successful",
             data: publicUser(user),
-            token
         });
 
     } catch (error) {
@@ -453,7 +502,7 @@ export const sign_in = async (req, res) => {
 };
 
 const readTwoFactorUser = async (twoFactorToken) => {
-    const payload = jwt.verify(twoFactorToken || "", process.env.JWT_SECRET);
+    const payload = jwt.verify(twoFactorToken || "", process.env.JWT_SECRET, JWT_OPTIONS);
     if (payload.purpose !== "2fa") throw new Error("Wrong token");
     const user = await userTable.findById(payload.id);
     if (!user || user.role !== "admin" || accountBlock(user)) throw new Error("Not allowed");
@@ -482,12 +531,11 @@ export const verify_two_factor = async (req, res) => {
         await logAdminAttempt(req, { user, identifier: user.email, success: !otpError, reason: otpError ? "bad_2fa_code" : "signed_in" });
         if (otpError) return res.status(401).json({ success: false, message: otpError });
 
-        const token = await startSession(req, res, user, remember);
+        await startSession(req, res, user, remember);
         return res.status(200).json({
             success: true,
             message: "Sign in successful",
             data: publicUser(user),
-            token
         });
     } catch (error) {
         return serverError(res, error);
@@ -512,11 +560,12 @@ export const resend_two_factor = async (req, res) => {
 };
 
 export const sign_out = async (req, res) => {
-    // End this device's session (the cookie may already be expired or missing)
+    // End this device's session on the server (the cookie may already be expired or missing).
+    // An expired token is still read, so its session record is closed too.
     try {
-        const token = req.headers.cookie?.split(";").map((c) => c.trim().split("=")).find(([k]) => k === "access_token")?.[1];
-        const payload = token && jwt.verify(decodeURIComponent(token), process.env.JWT_SECRET);
-        if (payload?.sid) await revokeSessions({ sid: payload.sid }, "signed_out");
+        const token = readToken(req);
+        const payload = token && jwt.verify(token, process.env.JWT_SECRET, { ...JWT_OPTIONS, ignoreExpiration: true });
+        if (payload?.sid) await revokeSessions({ sid: payload.sid, user: payload.id }, "signed_out");
     } catch { /* already signed out */ }
     res
         .clearCookie("access_token", { ...cookieOptions, maxAge: undefined })
@@ -600,6 +649,9 @@ const PROFILE_URL_RE = /^https?:\/\/\S+\.\S+$/;
 // Fields people may change themselves. Email, role, IDs and documents are managed by the academy.
 const PROFILE_FIELDS = ["fullName", "phone", "altPhone", "address", "city", "country"];
 const TEACHER_FIELDS = ["bio", "specialization", "officeNumber", "linkedIn", "website"];
+// The longest text each field may hold
+const MAX_LENGTH = { fullName: 100, phone: 20, altPhone: 20, address: 200, city: 80, country: 80, bio: 2000, specialization: 120, officeNumber: 40, linkedIn: 300, website: 300 };
+const fieldText = (field, value) => text(value)?.slice(0, MAX_LENGTH[field]);
 
 // PATCH /api/auth/update_account/:id
 export const update_account = async (req, res) => {
@@ -611,7 +663,7 @@ export const update_account = async (req, res) => {
         }
 
         for (const field of PROFILE_FIELDS) {
-            if (body[field] !== undefined) user[field] = text(body[field]);
+            if (body[field] !== undefined) user[field] = fieldText(field, body[field]);
         }
         if (body.fullName !== undefined) {
             if (!user.fullName || user.fullName.length < 3) {
@@ -629,10 +681,10 @@ export const update_account = async (req, res) => {
 
         if (user.role === "teacher" && body.teacher) {
             for (const field of TEACHER_FIELDS) {
-                if (body.teacher[field] !== undefined) user.teacher[field] = text(body.teacher[field]);
+                if (body.teacher[field] !== undefined) user.teacher[field] = fieldText(field, body.teacher[field]);
             }
-            if (body.teacher.courses !== undefined) user.teacher.courses = list(body.teacher.courses);
-            if (body.teacher.languages !== undefined) user.teacher.languages = list(body.teacher.languages);
+            if (body.teacher.courses !== undefined) user.teacher.courses = list(body.teacher.courses)?.slice(0, 30).map((c) => c.slice(0, 80));
+            if (body.teacher.languages !== undefined) user.teacher.languages = list(body.teacher.languages)?.slice(0, 20).map((l) => l.slice(0, 40));
 
             if ((user.teacher.bio || "").length < 30) {
                 return res.status(400).json({ success: false, message: "Professional bio must be at least 30 characters" });
@@ -669,20 +721,19 @@ export const change_password = async (req, res) => {
             return res.status(400).json({ success: false, message: "Your current password is incorrect" });
         }
 
-        const min = PASSWORD_MIN[user.role] || 8;
-        if (!newPassword || newPassword.length < min) {
-            return res.status(400).json({ success: false, message: `New password must be at least ${min} characters` });
-        }
-        if (user.role === "student" && !(/[A-Z]/.test(newPassword) && /[0-9]/.test(newPassword))) {
-            return res.status(400).json({ success: false, message: "New password must include an uppercase letter and a number" });
-        }
+        const problem = passwordProblem(newPassword, user.role);
+        if (problem) return res.status(400).json({ success: false, message: problem });
         if (await bcrypt.compare(newPassword, user.password)) {
             return res.status(400).json({ success: false, message: "New password must be different from the current one" });
         }
 
-        user.password = await bcrypt.hash(newPassword, 10);
+        user.password = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
         await user.save();
-        await revokeSessions({ user: user._id, sid: { $ne: req.sessionId } }, "password_changed");
+        await Promise.all([
+            revokeSessions({ user: user._id, sid: { $ne: req.sessionId } }, "password_changed"),
+            passwordResetTable.deleteMany({ user: user._id })
+        ]);
+        sendPasswordChangedNotice(user, req);
         return res.json({ success: true, message: "Password changed. Your other devices were signed out." });
     } catch (error) {
         return serverError(res, error);
@@ -697,7 +748,11 @@ const removeAvatarFile = (avatar) => {
 
 // POST /api/auth/avatar  (multipart, field "profilePhoto")
 export const update_avatar = async (req, res) => {
-    const photo = req.files?.profilePhoto?.[0];
+    // only the photo is used: any other file sent with it is removed
+    const { profilePhoto, ...unused } = req.files || {};
+    removeUploadedFiles(unused);
+    req.files = profilePhoto ? { profilePhoto } : {};
+    const photo = profilePhoto?.[0];
     if (!photo) {
         removeUploadedFiles(req.files);
         return res.status(400).json({ success: false, message: "Choose a JPG, PNG or WEBP image (max 3MB)" });
@@ -719,6 +774,47 @@ export const update_avatar = async (req, res) => {
     }
 };
 
+// Deleting an account removes the person: their personal details, photo, documents, sign-in, devices, notifications
+// and private learning data. Money already received (paid plans, course purchases, course fees, salaries) stays in
+// the academy's books, and records other people rely on (attendance, grades, forum answers) stay too: they now show
+// "Deleted user". Open online course places are given up and a teacher leaves their courses.
+export const eraseAccount = async (user) => {
+    const id = user._id;
+    const documents = [user.student?.idDocument, ...Object.values(user.teacher?.documents?.toObject?.() || {}).flat()];
+    await Promise.all([
+        progressTable.deleteMany({ user: id }),
+        videoViewTable.deleteMany({ user: id }),
+        certificateTable.deleteMany({ user: id }),
+        sessionTable.deleteMany({ user: id }),
+        notificationTable.deleteMany({ user: id }),
+        pushSubscriptionTable.deleteMany({ user: id }),
+        passwordResetTable.deleteMany({ user: id }),
+        otpTable.deleteMany({ email: user.email }),
+        // unpaid requests go; paid and refunded ones stay for the books
+        subscriptionTable.deleteMany({ user: id, status: { $nin: ["active", "refunded"] } }),
+        coursePurchaseTable.deleteMany({ user: id, status: { $nin: ["active", "refunded"] } }),
+        applicationTable.updateMany({ student: id, status: { $in: ["pending", "approved"] } }, { $set: { status: "withdrawn" } }),
+        onlineCourseTable.updateMany({ teachers: id }, { $pull: { teachers: id } })
+    ]);
+    // the anonymous record: the same id (so the books and class records still point to it), no personal data
+    await userTable.collection.replaceOne({ _id: id }, {
+        role: user.role,
+        status: "deleted",
+        fullName: "Deleted user",
+        firstName: "Deleted",
+        lastName: "user",
+        email: `deleted-${id}@deleted.invalid`,
+        password: await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 4),
+        ...(user.student?.studentId && { student: { studentId: user.student.studentId } }),
+        ...(user.teacher && { teacher: { ...(user.teacher.employeeId && { employeeId: user.teacher.employeeId }), ...(user.teacher.program && { program: user.teacher.program }) } }),
+        createdAt: user.createdAt,
+        deletedAt: new Date(),
+        updatedAt: new Date()
+    });
+    removeAvatarFile(user.avatar);
+    for (const doc of documents.filter((d) => d?.filename)) fs.promises.unlink(path.join(DOCUMENT_DIR, path.basename(doc.filename))).catch(() => {});
+};
+
 // DELETE /api/auth/delete_account/:id  { password }
 export const delete_account = async (req, res) => {
     try {
@@ -736,18 +832,7 @@ export const delete_account = async (req, res) => {
             }
         }
 
-        await Promise.all([
-            user.deleteOne(),
-            progressTable.deleteMany({ user: user._id }),
-            subscriptionTable.deleteMany({ user: user._id }),
-            coursePurchaseTable.deleteMany({ user: user._id }),
-            videoViewTable.deleteMany({ user: user._id }),
-            certificateTable.deleteMany({ user: user._id }),
-            sessionTable.deleteMany({ user: user._id })
-        ]);
-        removeAvatarFile(user.avatar);
-        const docs = [user.student?.idDocument, ...Object.values(user.teacher?.documents?.toObject?.() || {}).flat()].filter((d) => d?.filename);
-        for (const doc of docs) fs.promises.unlink(path.join(DOCUMENT_DIR, path.basename(doc.filename))).catch(() => {});
+        await eraseAccount(user);
 
         return res
             .clearCookie("access_token", { ...cookieOptions, maxAge: undefined })
@@ -762,70 +847,177 @@ export const delete_account = async (req, res) => {
     }
 };
 
-// ---------- Password reset (uses the same hashed, rate-limited codes as sign-up) ----------
 
-const RESET_SENT = { success: true, message: "If an account uses this email, a verification code has been sent." };
+// ---------- Forgot password: emailed one-time reset link ----------
+//   POST /forgot-password        { email }            → always the same answer; emails a link if the account exists
+//   POST /reset-password/check   { token }            → is the link still valid? (the page checks before showing the form)
+//   POST /reset-password         { token, password }  → sets the new password, signs out every device
+
+export const RESET_LINK_MINUTES = 30;
+// One new link per account per minute at most (on top of the request limits in auth.router.js)
+const RESET_COOLDOWN_MS = 60 * 1000;
+const RESET_SENT = { success: true, message: "If an account uses this email, we have sent a link to reset your password. Check your inbox and spam folder." };
+const RESET_INVALID = { success: false, code: "RESET_LINK_INVALID", message: "This reset link is invalid or has expired. Please request a new one." };
+const PRODUCTION = process.env.NODE_ENV === "production";
+
+const hashToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+// The site address put in emailed links. Production: always APP_URL, never a request header (a forged Host or
+// Origin header must not be able to send people to another site). Development: the local site in use.
+const siteUrl = (req) => {
+    const origin = req.headers.origin;
+    if (!PRODUCTION && origin && LOCAL_ORIGIN.test(origin)) return origin;
+    return (process.env.APP_URL || "http://localhost:5173").replace(/\/$/, "");
+};
+
+const createResetLink = async (req, user) => {
+    // at most one link per account per minute (atomic, so two requests at once cannot both send one)
+    if (!await firstInWindow(`reset-link|${user._id}`, RESET_COOLDOWN_MS)) return;
+
+    const token = crypto.randomBytes(32).toString("base64url");
+    // Only the newest link works
+    await passwordResetTable.deleteMany({ user: user._id });
+    await passwordResetTable.create({
+        user: user._id,
+        tokenHash: hashToken(token),
+        ip: req.ip,
+        expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * 60 * 1000)
+    });
+    const link = `${siteUrl(req)}/reset-password?token=${token}`;
+
+    if (!emailConfigured()) {
+        // Development without an email account: show the link in the server console so the flow can be tested.
+        // Never in production (check-env refuses to start production without email settings).
+        if (!PRODUCTION) console.warn(`[dev] Email is not set up; password reset link for ${user.email}: ${link}`);
+        return;
+    }
+    await transporter.sendMail({
+        from: process.env.EMAIL,
+        to: user.email,
+        subject: "Reset your Samaale Academy password",
+        text: [
+            `Hello ${user.firstName || ""},`.trim(),
+            "",
+            "We received a request to reset the password of your Samaale Academy account.",
+            "Open this link to choose a new password:",
+            "",
+            link,
+            "",
+            `The link works once and expires in ${RESET_LINK_MINUTES} minutes.`,
+            "",
+            "If you did not ask for this, ignore this email: your password stays the same.",
+            "",
+            "Thank you,",
+            "Samaale Academy"
+        ].join("\n")
+    });
+};
+
+// "Your password was changed", so the owner notices if it was not them
+const sendPasswordChangedNotice = (user, req) => {
+    if (!emailConfigured()) return;
+    transporter.sendMail({
+        from: process.env.EMAIL,
+        to: user.email,
+        subject: "Your Samaale Academy password was changed",
+        text: [
+            `Hello ${user.firstName || ""},`.trim(),
+            "",
+            `The password of your Samaale Academy account was changed on ${new Date().toUTCString()}.`,
+            `Device: ${describeDevice(req.headers["user-agent"])}`,
+            "",
+            "For your safety, the account was signed out on your other devices.",
+            "",
+            "If you did not do this, reset your password now with \"Forgot password?\" on the sign-in page, and contact us.",
+            "",
+            "Samaale Academy"
+        ].join("\n")
+    }).catch((error) => console.error("Could not send password-changed notice:", error.message));
+};
+
+const EMAIL_SHAPE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 // POST /api/auth/forgot-password  { email }
 export const forgot_password = async (req, res) => {
-    const email = req.body.email?.trim().toLowerCase();
-    if (!email) {
-        return res.status(400).json({ success: false, message: "Email is required." });
+    const email = req.body.email?.trim().toLowerCase() || "";
+    if (!EMAIL_SHAPE.test(email)) {
+        return res.status(400).json({ success: false, message: "Please enter a valid email address" });
     }
 
+    // Answer at once, the same way whether or not the email is registered. The work happens afterwards, so the
+    // answer time cannot reveal whether an account exists either.
+    res.json(RESET_SENT);
     try {
-        const user = await userTable.findOne({ email }, "_id");
-        // Same reply whether or not the email is registered, so accounts cannot be discovered
-        if (user) await issueOtp(email, "reset");
-        return res.json(RESET_SENT);
+        const user = await userTable.findOne({ email }, "email firstName");
+        if (user) await createResetLink(req, user);
     } catch (error) {
-        return otpFailure(res, error);
+        console.error("Could not send password reset link:", error.message);
     }
 };
 
-// POST /api/auth/verify-code  { email, code } — checks the code without using it up
-export const verify_code = async (req, res) => {
-    const { email, code } = req.body;
-    if (!email || !code) {
-        return res.status(400).json({ success: false, message: "Email and code are required." });
-    }
+// The reset request behind a link, with its account, or null
+const findReset = async (token) => {
+    if (typeof token !== "string" || token.length < 40 || token.length > 100) return null;
+    const reset = await passwordResetTable.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
+    if (!reset) return null;
+    const user = await userTable.findById(reset.user);
+    return user ? { reset, user } : null;
+};
 
+// POST /api/auth/reset-password/check  { token }
+export const check_reset_token = async (req, res) => {
     try {
-        const error = await checkOtp(email.trim(), "reset", code, { consume: false });
-        if (error) return res.status(400).json({ success: false, message: error });
-        return res.json({ success: true, message: "Code verified." });
+        const found = await findReset(req.body.token);
+        if (!found) return res.status(400).json(RESET_INVALID);
+        return res.json({ success: true, passwordMin: PASSWORD_MIN[found.user.role] || 8 });
     } catch (error) {
         return serverError(res, error);
     }
 };
 
-// POST /api/auth/reset-password  { email, code, password }
+// POST /api/auth/reset-password  { token, password, confirmPassword? }
 export const reset_password = async (req, res) => {
-    const { code, password } = req.body;
-    const email = req.body.email?.trim().toLowerCase();
-    if (!email || !code || !password) {
-        return res.status(400).json({ success: false, message: "Email, code and new password are required." });
+    const { token, password, confirmPassword } = req.body;
+    if (!token || !password) {
+        return res.status(400).json({ success: false, message: "Enter and confirm your new password" });
+    }
+    if (confirmPassword && confirmPassword !== password) {
+        return res.status(400).json({ success: false, message: "Passwords do not match" });
     }
 
     try {
-        const user = await userTable.findOne({ email });
-        if (!user) return res.status(400).json({ success: false, message: "Invalid or expired code" });
+        const found = await findReset(token);
+        if (!found) return res.status(400).json(RESET_INVALID);
+        const { reset, user } = found;
 
-        const min = PASSWORD_MIN[user.role] || 8;
-        if (password.length < min) {
-            return res.status(400).json({ success: false, message: `Password must be at least ${min} characters` });
+        // A weak password does not use up the link: the person can try again
+        const problem = passwordProblem(password, user.role);
+        if (problem) return res.status(400).json({ success: false, message: problem });
+        if (await bcrypt.compare(password, user.password)) {
+            return res.status(400).json({ success: false, message: "New password must be different from the current one" });
         }
-        if (user.role === "student" && !(/[A-Z]/.test(password) && /[0-9]/.test(password))) {
-            return res.status(400).json({ success: false, message: "Password must include an uppercase letter and a number" });
-        }
 
-        const error = await checkOtp(email, "reset", code);
-        if (error) return res.status(400).json({ success: false, message: error });
+        // Use the link up atomically, so two requests with the same link cannot both succeed
+        const claimed = await passwordResetTable.findOneAndDelete({ _id: reset._id, expiresAt: { $gt: new Date() } });
+        if (!claimed) return res.status(400).json(RESET_INVALID);
 
-        user.password = await bcrypt.hash(password, 10);
+        user.password = await bcrypt.hash(password, BCRYPT_ROUNDS);
         await user.save();
-        await revokeSessions({ user: user._id }, "password_changed");
-        return res.json({ success: true, message: "Password updated successfully." });
+        await Promise.all([
+            // every device signs in again with the new password
+            revokeSessions({ user: user._id }, "password_changed"),
+            passwordResetTable.deleteMany({ user: user._id }),
+            // codes emailed before the reset stop working too
+            otpTable.deleteMany({ email: user.email })
+        ]);
+        await clearLoginFailures(user.email);
+        if (user.username) await clearLoginFailures(user.username);
+        sendPasswordChangedNotice(user, req);
+
+        return res
+            .clearCookie("access_token", { ...cookieOptions, maxAge: undefined })
+            .json({ success: true, message: "Your password has been reset. You can now sign in with your new password." });
     } catch (error) {
         return serverError(res, error);
     }

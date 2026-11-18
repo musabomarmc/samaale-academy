@@ -10,7 +10,7 @@ import notificationTable from "../models/notification.model.js";
 import userTable from "../models/auth.model.js";
 import progressTable from "../models/progress.model.js";
 import { maxDevices } from "../utils/sessions.js";
-import { planById, PRICED_PLAN_IDS, DEFAULT_PAYMENT_METHODS, BASE_PLAN_PRICES, BASE_TRIAL, BASE_COURSE_PRICES, COURSE_NAMES } from "../config/plans.js";
+import { planById, PRICED_PLAN_IDS, allPaymentMethods, BASE_PLAN_PRICES, BASE_TRIAL, BASE_COURSE_PRICES, COURSE_NAMES } from "../config/plans.js";
 import { cardPaymentsEnabled } from "../config/waafipay.js";
 import { FEE_METHOD_NAMES, paidFeeRows } from "./onlineFees.controller.js";
 
@@ -97,17 +97,17 @@ const publicSettings = () => {
             // What applies now, and the built-in values shown as placeholders
             effective: { maxDevices: maxDevices(), trialDays: planById("trial").days, trialDailyVideos: planById("trial").dailyVideoLimit },
             defaults: {
-                paymentNumbers: Object.fromEntries(DEFAULT_PAYMENT_METHODS.map((m) => [m.id, process.env[`PAYMENT_${m.id.toUpperCase()}_NUMBER`] || m.number])),
-                accountName: process.env.PAYMENT_ACCOUNT_NAME || "Samaale Academy",
                 planPrices: BASE_PLAN_PRICES, coursePrices: BASE_COURSE_PRICES, trialDays: BASE_TRIAL.days, trialDailyVideos: BASE_TRIAL.dailyVideoLimit, maxDevices: Number(process.env.MAX_DEVICES) || 2
             },
+            // the payment numbers from .env, and whether each is switched on
+            payments: allPaymentMethods().map((m) => ({ ...m, active: !(platform.disabledPayments || []).includes(m.id) })),
             plans: PRICED_PLAN_IDS.map((id) => ({ id, name: planById(id).name })),
             // the built-in courses (courses created in Offline → Courses have their price in the course editor)
             courses: Object.keys(BASE_COURSE_PRICES).map((id) => ({ id, name: COURSE_NAMES[id] })),
             // Kept in the server's .env file (secrets are never stored in the database or shown here)
             server: {
                 email: Boolean(process.env.EMAIL && process.env.EMAIL_PASSWORD), emailAddress: process.env.EMAIL || "",
-                cardPayments: cardPaymentsEnabled(), assistant: Boolean(process.env.ANTHROPIC_API_KEY)
+                cardPayments: cardPaymentsEnabled(), assistant: Boolean(process.env.GEMINI_API_KEY)
             }
         }
     };
@@ -130,13 +130,10 @@ const optionalNumber = (value, min, max, { whole: wholeOnly = true } = {}) => {
 const readPlatform = (p) => {
     const current = onlineSettings().platform;
     if (!["auto", "so", "en"].includes(p.defaultLanguage)) return { error: "Choose the default language" };
-    const accountName = text(p.accountName, 60);
-    const paymentNumbers = {};
-    for (const m of DEFAULT_PAYMENT_METHODS) {
-        const number = text(p.paymentNumbers?.[m.id], 20);
-        if (number && !/^\+?[0-9\s-]{4,20}$/.test(number)) return { error: `${m.name}: enter a valid number` };
-        paymentNumbers[m.id] = number;
-    }
+    // payment methods switched off (only methods that exist in .env); at least one stays on
+    const known = allPaymentMethods().map((m) => m.id);
+    const disabledPayments = [...new Set((Array.isArray(p.disabledPayments) ? p.disabledPayments : []).filter((id) => known.includes(id)))];
+    if (known.length && known.every((id) => disabledPayments.includes(id))) return { error: "Keep at least one payment number switched on" };
     const planPrices = {};
     for (const id of PRICED_PLAN_IDS) {
         const price = optionalNumber(p.planPrices?.[id], 0.01, 10000, { whole: false });
@@ -163,7 +160,7 @@ const readPlatform = (p) => {
     if (idleMinutes === null || (idleMinutes > 0 && idleMinutes < 5)) return { error: "Auto sign-out: 5 to 1440 minutes (0 = off)" };
     const inactiveDays = whole(p.inactiveDays ?? 0, 0, 365);
     if (inactiveDays === null) return { error: "Unused devices: 0 to 365 days (0 = never)" };
-    return { platform: { ...current, defaultLanguage: p.defaultLanguage, currency: "USD", accountName, paymentNumbers, planPrices, coursePrices, ...values, idleMinutes, inactiveDays } };
+    return { platform: { ...current, defaultLanguage: p.defaultLanguage, currency: "USD", disabledPayments, planPrices, coursePrices, ...values, idleMinutes, inactiveDays } };
 };
 
 // GET /api/online/settings (admins and teachers — teachers need the attendance rules)

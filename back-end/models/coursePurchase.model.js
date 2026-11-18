@@ -3,8 +3,8 @@ import mongoose from "mongoose";
 // A self-paced course bought on its own with one payment (that course, its lessons and its certificate).
 // Independent of plans and Online course fees: a learner can have all three at once.
 //   checkout = a card payment was started on WaafiPay · pending = mobile money waiting for an admin
-//   active = owned · rejected · cancelled
-export const PURCHASE_STATUSES = ["checkout", "pending", "active", "rejected", "cancelled"];
+//   active = owned · rejected · cancelled · refunded (money given back, access ended)
+export const PURCHASE_STATUSES = ["checkout", "pending", "active", "rejected", "cancelled", "refunded"];
 
 const coursePurchaseSchema = new mongoose.Schema(
     {
@@ -21,6 +21,20 @@ const coursePurchaseSchema = new mongoose.Schema(
             transactionId: { type: String, trim: true },
             gatewayRef: String,
             gatewayTransactionId: String
+        },
+        // A discount code used for this payment (utils/discounts.js)
+        discount: {
+            code: String,
+            amountOff: Number,
+            originalPrice: Number
+        },
+        // Money given back by an admin (status "refunded"): access ends; the finance report counts it as an expense
+        refund: {
+            amount: Number,
+            reason: String,
+            method: String,          // how the money went back: the same mobile money, card (WaafiPay dashboard), cash…
+            at: Date,
+            by: { type: mongoose.Schema.Types.ObjectId, ref: "users" }
         },
         review: {
             reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" },

@@ -5,7 +5,7 @@ import {
     UserPlus, PlayCircle, Code2, MessagesSquare, Award, Wallet, Smartphone, BadgeCheck, Headset, Check
 } from "lucide-react";
 import PageHero from "../components/PageHero.jsx";
-import { catalogStats } from "../offline/courses.js";
+import { useAcademyNumbers } from "./academyNumbers.js";
 import ImageSlideshow from "../components/ImageSlideshow.jsx";
 import { aboutSlides } from "../components/slideshowData.js";
 import TaglineBand from "./components/TaglineBand.jsx";
@@ -143,7 +143,7 @@ const GlowBorderCard = ({ children, className = "" }) => (
             animation: "border-spin 7s linear infinite"
         }}
     >
-        <div className="h-full rounded-[calc(1.5rem-1px)] bg-white dark:bg-gray-900 p-8">{children}</div>
+        <div className="h-full rounded-[calc(1.5rem-1px)] bg-white dark:bg-gray-900 p-5 sm:p-8">{children}</div>
     </div>
 );
 
@@ -171,7 +171,7 @@ const Pathway = () => {
     }, []);
 
     return (
-        <ol ref={listRef} className="relative mt-14 space-y-10 lg:space-y-4">
+        <ol ref={listRef} className="relative mt-8 sm:mt-14 space-y-10 lg:space-y-4">
             {/* Track and fill */}
             <span aria-hidden className="absolute left-6 lg:left-1/2 top-2 bottom-2 w-0.5 -translate-x-1/2 rounded-full bg-gray-200 dark:bg-gray-800" />
             <span aria-hidden className="absolute left-6 lg:left-1/2 top-2 bottom-2 w-0.5 -translate-x-1/2 origin-top rounded-full bg-gradient-to-b from-sky-400 via-blue-500 to-emerald-400 transition-transform duration-1000 ease-out"
@@ -219,6 +219,7 @@ const DrawnUnderline = ({ children }) => {
 
 const About = () => {
     const t = useT();
+    const numbers = useAcademyNumbers();
 
     return (
         <div>
@@ -230,7 +231,7 @@ const About = () => {
             />
 
             {/* Who we are */}
-            <section className="overflow-x-clip max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 grid gap-14 lg:grid-cols-[1.1fr_0.9fr] items-center">
+            <section className="overflow-x-clip max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 grid gap-8 sm:gap-14 lg:grid-cols-[1.1fr_0.9fr] items-center">
                 <div>
                     <Reveal>
                         <p className="text-xs font-semibold tracking-[0.25em] uppercase text-blue-600 dark:text-sky-400">{t("Who we are")}</p>
@@ -258,7 +259,7 @@ const About = () => {
                     <div className="motion-safe-anim absolute -left-4 sm:-left-8 top-10 flex items-center gap-3 rounded-2xl bg-white/95 dark:bg-gray-900/95 px-4 py-3 shadow-xl ring-1 ring-black/5 backdrop-blur" style={{ animation: "float-y 5s ease-in-out infinite" }}>
                         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-sky-400"><GraduationCap className="h-5 w-5" /></span>
                         <span>
-                            <span className="block text-sm font-bold text-gray-900 dark:text-white">{t("{{n}} structured lessons", { n: catalogStats.lessons })}</span>
+                            <span className="block text-sm font-bold text-gray-900 dark:text-white">{numbers.courses ? t("{{n}} courses to choose from", { n: numbers.courses }) : t("Live and self-paced courses")}</span>
                             <span className="block text-xs text-gray-500 dark:text-gray-400">{t("Sequenced from first principles")}</span>
                         </span>
                     </div>
@@ -273,9 +274,9 @@ const About = () => {
             </section>
 
             {/* Mission, vision, commitment */}
-            <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">
                 <SectionHeading eyebrow={t("Our purpose")} title={t("The principles that define us")} text={t("Three statements set out why Samaale Academy exists and the standard to which we hold ourselves.")} />
-                <div className="mt-12 grid gap-6 md:grid-cols-3">
+                <div className="mt-8 sm:mt-12 grid gap-6 md:grid-cols-3">
                     {PILLARS.map(({ Icon, title, text }, i) => (
                         <Reveal key={title} delay={i * 140} className="h-full">
                             <GlowBorderCard>
@@ -292,18 +293,18 @@ const About = () => {
             <section className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-indigo-700 to-blue-800">
                 <div aria-hidden className="motion-safe-anim absolute -top-24 left-[10%] h-72 w-72 rounded-full bg-sky-400/30 blur-3xl" style={{ animation: "aurora 16s ease-in-out infinite" }} />
                 <div aria-hidden className="motion-safe-anim absolute -bottom-24 right-[8%] h-80 w-80 rounded-full bg-emerald-400/20 blur-3xl" style={{ animation: "aurora 20s 2s ease-in-out infinite reverse" }} />
-                <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+                <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
                     <Reveal as="p" className="text-center text-xs font-semibold tracking-[0.25em] uppercase text-sky-200">{t("Samaale Academy at a glance")}</Reveal>
-                    <dl className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-y-10 gap-x-6 text-center">
+                    <dl className="mt-6 sm:mt-10 grid grid-cols-2 lg:grid-cols-4 gap-y-6 sm:gap-y-10 gap-x-6 text-center">
                         {[
-                            [catalogStats.courses, "", "Specialised courses"],
-                            [catalogStats.lessons, "", "Structured lessons"],
-                            [catalogStats.hours, "+", "Hours of instruction"],
+                            [numbers.courses, "", "Specialised courses"],
+                            [numbers.live, "", "Live online courses"],
+                            [numbers.stages, "", "Lessons and learning stages"],
                             [7, "", "Days of complimentary access"]
                         ].map(([value, suffix, label], i) => (
                             <Reveal key={label} delay={i * 120} className="flex flex-col-reverse">
                                 <dt className="mt-2 text-sm text-blue-100/80">{t(label)}</dt>
-                                <dd className="text-5xl font-extrabold text-white"><CountUp value={value} suffix={suffix} /></dd>
+                                <dd className="text-4xl sm:text-5xl font-extrabold text-white"><CountUp value={value} suffix={suffix} /></dd>
                             </Reveal>
                         ))}
                     </dl>
@@ -311,10 +312,10 @@ const About = () => {
             </section>
 
             {/* Core values (soft sparkles follow the mouse) */}
-            <section className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+            <section className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
                 <TrailFollower preset="starlight" intensity={1.8} above />
                 <SectionHeading eyebrow={t("Core values")} title={t("What we stand for")} text={t("The values that guide our teaching, our decisions and our relationship with every learner.")} />
-                <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-8 sm:mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                     {VALUES.map(({ Icon, title, text }, i) => (
                         <Reveal key={title} delay={(i % 3) * 120} className="h-full">
                             <ValueCard>
@@ -331,16 +332,16 @@ const About = () => {
 
             {/* Learning pathway */}
             <section className="overflow-x-clip bg-gray-50 dark:bg-gray-950/40 border-y border-gray-200/70 dark:border-gray-800">
-                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
                     <SectionHeading eyebrow={t("Our approach")} title={t("A structured pathway to professional competence")} text={t("Every learner follows the same deliberate progression, from enrolment through to certification.")} />
                     <Pathway />
                 </div>
             </section>
 
             {/* Commitments */}
-            <section className="overflow-x-clip max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+            <section className="overflow-x-clip max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
                 <SectionHeading eyebrow={t("Our commitments")} title={t("What every learner can expect of us")} />
-                <div className="mt-12 grid gap-6 md:grid-cols-2">
+                <div className="mt-8 sm:mt-12 grid gap-6 md:grid-cols-2">
                     {COMMITMENTS.map(({ Icon, title, text, link }, i) => (
                         <Reveal key={title} from={i % 2 ? "right" : "left"} delay={Math.floor(i / 2) * 120}
                             className="group flex gap-5 rounded-2xl p-6 bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 hover:border-blue-300 dark:hover:border-sky-700 transition-colors">
@@ -370,8 +371,8 @@ const About = () => {
             />
 
             {/* Invitation */}
-            <section className="px-4 sm:px-6 lg:px-8 py-20">
-                <Reveal from="scale" className="relative max-w-5xl mx-auto overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 px-6 py-14 sm:px-14 text-center shadow-2xl shadow-blue-950/20">
+            <section className="px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+                <Reveal from="scale" className="relative max-w-5xl mx-auto overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 px-6 py-9 sm:py-14 sm:px-14 text-center shadow-2xl shadow-blue-950/20">
                     <div aria-hidden className="motion-safe-anim absolute -top-20 -left-10 h-72 w-72 rounded-full bg-blue-500/30 blur-3xl" style={{ animation: "aurora 14s ease-in-out infinite" }} />
                     <div aria-hidden className="motion-safe-anim absolute -bottom-24 -right-10 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl" style={{ animation: "aurora 18s 1s ease-in-out infinite reverse" }} />
                     <div className="relative">

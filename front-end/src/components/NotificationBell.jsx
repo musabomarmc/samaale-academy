@@ -4,6 +4,7 @@ import { Bell, BellOff, CheckCheck } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { NotificationIcon, timeAgo } from "./notificationKit.jsx";
 import { useT, quiet } from "../i18n/online.js";
+import DeviceNotifications from "./DeviceNotifications.jsx";
 
 const POLL_MS = 60000;
 
@@ -95,11 +96,13 @@ const NotificationBell = () => {
                         <p className="font-bold text-gray-900 dark:text-white">{t("Notifications")}{unread > 0 && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600 dark:bg-red-950/50 dark:text-red-300">{t("{{n}} new", { n: unread })}</span>}</p>
                         {unread > 0 && <button type="button" onClick={readAll} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"><CheckCheck className="h-3.5 w-3.5" /> {t("Mark all as read")}</button>}
                     </div>
+                    {/* offer device notifications while they are off on this device */}
+                    <DeviceNotifications compact />
                     <ul className="max-h-[60vh] overflow-y-auto">
                         {!list ? (
-                            <li className="px-4 py-8 text-center text-sm text-gray-400">{t("Loading…")}</li>
+                            <li className="px-4 py-5 sm:py-8 text-center text-sm text-gray-400">{t("Loading…")}</li>
                         ) : !list.length ? (
-                            <li className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400"><BellOff className="h-8 w-8 text-gray-300 dark:text-gray-700" /> {t("You're all caught up.")}</li>
+                            <li className="flex flex-col items-center gap-2 px-4 py-6 sm:py-10 text-center text-sm text-gray-500 dark:text-gray-400"><BellOff className="h-8 w-8 text-gray-300 dark:text-gray-700" /> {t("You're all caught up.")}</li>
                         ) : list.map((n) => (
                             <li key={n._id}>
                                 <button type="button" onClick={() => openItem(n)} className={`flex w-full gap-3 px-4 py-3 text-left transition hover:bg-gray-50 dark:hover:bg-gray-800/60 ${n.readAt ? "" : "bg-blue-50/50 dark:bg-blue-950/20"}`}>

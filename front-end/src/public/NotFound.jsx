@@ -32,7 +32,7 @@ const NotFound = () => {
     const t = useT();
 
     return (
-        <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white flex flex-col">
+        <div className="relative min-h-dvh overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white flex flex-col">
             <div aria-hidden className="absolute -top-32 -left-32 w-[32rem] h-[32rem] rounded-full bg-blue-600/25 blur-3xl" />
             <div aria-hidden className="absolute -bottom-40 -right-20 w-[36rem] h-[36rem] rounded-full bg-indigo-600/20 blur-3xl" />
             <div aria-hidden className="absolute inset-0 opacity-[0.07] bg-[linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] bg-[size:48px_48px]" />
@@ -45,7 +45,7 @@ const NotFound = () => {
                 </Link>
             </header>
 
-            <main className="relative flex-1 flex items-center px-4 sm:px-6 py-10">
+            <main className="relative flex-1 flex items-center px-4 sm:px-6 py-6 sm:py-10">
                 <div className="max-w-3xl w-full mx-auto text-center">
                     <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-sm text-blue-100">
                         <Compass className="h-4 w-4 text-amber-300" /> {t("Error 404")}</span>
@@ -63,7 +63,7 @@ const NotFound = () => {
                             <ArrowLeft className="h-5 w-5" /> {t("Go back")}</button>
                     </div>
 
-                    <ul className="mt-12 grid gap-3 sm:grid-cols-3 text-left">
+                    <ul className="mt-8 sm:mt-12 grid gap-3 sm:grid-cols-3 text-left">
                         {SUGGESTIONS.map(({ to, Icon, title, text }) => (
                             <li key={to}>
                                 <Link to={to} className="group flex h-full flex-col rounded-2xl bg-white/5 border border-white/10 p-5 backdrop-blur-sm hover:bg-white/10 hover:border-sky-300/30 transition">
@@ -77,7 +77,7 @@ const NotFound = () => {
                         ))}
                     </ul>
 
-                    <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-blue-100/70">
+                    <div className="mt-6 sm:mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-blue-100/70">
                         <span>{t("Still need help?")}</span>
                         <a href={whatsappLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-green-400 transition">
                             <BsWhatsapp className="h-4 w-4" /> {t("WhatsApp")}</a>

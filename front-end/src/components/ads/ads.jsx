@@ -199,7 +199,7 @@ export const LessonAdBreak = ({ onDone, ad: given }) => {
 
     if (!ad) {
         return (
-            <div role="status" aria-label={t("Loading")} className="flex items-center justify-center rounded-2xl border border-gray-200 bg-white py-24 dark:border-gray-800 dark:bg-gray-900">
+            <div role="status" aria-label={t("Loading")} className="flex items-center justify-center rounded-2xl border border-gray-200 bg-white py-14 sm:py-24 dark:border-gray-800 dark:bg-gray-900">
                 <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
             </div>
         );

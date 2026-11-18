@@ -1,7 +1,11 @@
 // The academy's illustrated background (logo at the top centre, artwork around the edges), fixed behind the page.
 // Phones: the whole picture is a banner across the top and the rest of the page is its pale sky colour.
 // Larger screens: it covers the window, anchored to the top so the logo always shows.
-const BACKDROP = 'image-set(url("/brand/backdrop.webp") type("image/webp"), url("/brand/backdrop.jpg") type("image/jpeg"))';
+// The picture lives with the other page backgrounds (assets/backgrounds); WebP where the browser supports it, else JPEG
+import backdropWebp from "../assets/backgrounds/brand-backdrop.webp";
+import backdropJpg from "../assets/backgrounds/brand-backdrop.jpg";
+
+const BACKDROP = `image-set(url("${backdropWebp}") type("image/webp"), url("${backdropJpg}") type("image/jpeg"))`;
 
 // Room to leave above page content. Phones: below the whole banner (the picture is 2:3 as tall as it is wide).
 // Larger screens: just below the logo, which ends 17.6% of the picture's width down once it covers the window.

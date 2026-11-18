@@ -12,7 +12,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
     const [imageFailed, setImageFailed] = useState(false);
 
     return (
-        <header className="relative rounded-2xl overflow-hidden bg-[#0a0f1d] text-slate-100 shadow-2xl border border-[#1e293b]">
+        <header className="relative overflow-hidden bg-[#0a0f1d] text-slate-100 shadow-2xl border-y border-[#1e293b] sm:rounded-2xl sm:border">
             {/* ===== Ambient glows (background) ===== */}
             <div className="pointer-events-none absolute -top-24 -right-12 w-80 h-80 rounded-full bg-(--accent)/25 blur-[100px]" />
             <div className="pointer-events-none absolute -bottom-24 -left-12 w-80 h-80 rounded-full bg-(--accent2)/20 blur-[100px]" />
@@ -34,7 +34,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
             />
 
             {/* ===== Top Header Navigation ===== */}
-            <div className="relative flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-800/80 bg-[#0d1424]/60 backdrop-blur-md z-10">
+            <div className="relative flex items-center justify-between gap-3 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4 border-b border-slate-800/80 bg-[#0d1424]/60 backdrop-blur-md z-10">
                 {/* Glow line under top bar */}
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-(--accent)/60 to-transparent" />
 
@@ -42,6 +42,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
                     <button
                         onClick={onToggleSidebar}
                         aria-label={t("Toggle course outline")}
+                        title={t("Course outline: modules and lessons")}
                         className="p-2 rounded-lg bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-(--accent) border border-slate-700/50 hover:border-(--accent)/50 hover:shadow-[0_0_15px_rgba(var(--accent-rgb),0.45)] transition shrink-0"
                     >
                         <Menu size={18} />
@@ -69,11 +70,11 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
             </div>
 
             {/* ===== Header Content Body ===== */}
-            <div className="relative p-6 sm:p-8 md:p-10 z-10">
-                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+            <div className="relative px-4 py-5 sm:p-8 md:p-10 z-10">
+                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5 sm:gap-8">
 
                     {/* ===== Course Details Column ===== */}
-                    <div className="flex-1 max-w-2xl space-y-4">
+                    <div className="flex-1 w-full max-w-2xl space-y-3 sm:space-y-4">
 
                         {/* Tag / Category */}
                         {course.eyebrow && (
@@ -102,9 +103,9 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
                         )}
 
                         {/* Course Info Pills & Progress Bar */}
-                        <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4 text-xs sm:text-sm text-slate-300">
+                        <div className="pt-1 sm:pt-2 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 text-xs sm:text-sm text-slate-300">
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-(--accent)/40 hover:shadow-[0_0_18px_rgba(var(--accent-rgb),0.35)] transition font-medium">
                                     <BookOpen size={15} className="text-(--accent) drop-shadow-[0_0_6px_rgba(var(--accent-rgb),0.9)]" />
                                     {course.level || t("All Levels")}
@@ -116,7 +117,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
                             </div>
 
                             {/* Progress Tracker */}
-                            <div className="flex-1 min-w-[200px] max-w-xs p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 shadow-[0_0_25px_-6px_rgba(var(--accent-rgb),0.35),inset_0_0_20px_rgba(var(--accent-rgb),0.05)] space-y-1.5">
+                            <div className="flex-1 w-full sm:min-w-[200px] sm:max-w-xs p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 shadow-[0_0_25px_-6px_rgba(var(--accent-rgb),0.35),inset_0_0_20px_rgba(var(--accent-rgb),0.05)] space-y-1.5">
                                 <div className="flex items-center justify-between text-xs font-medium">
                                     <span className="text-slate-400 flex items-center gap-1">
                                         <CheckCircle2 size={13} className="text-(--accent) drop-shadow-[0_0_6px_rgba(var(--accent-rgb),0.9)]" />{t("Progress")}</span>
@@ -133,10 +134,23 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
                             </div>
 
                         </div>
+
+                        {/* Phones: the instructor as one small line (the big portrait is for wider screens) */}
+                        <div className="flex sm:hidden items-center gap-2.5 pt-1">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-900 ring-2 ring-(--accent)/50 text-xs font-bold text-(--accent)">
+                                {course.instructor.image && !imageFailed
+                                    ? <img src={course.instructor.image} alt="" onError={() => setImageFailed(true)} className="h-full w-full object-cover object-top" />
+                                    : initials(course.instructor.name)}
+                            </span>
+                            <span className="min-w-0 text-sm">
+                                <span className="block text-[11px] uppercase tracking-wider text-slate-500">{t("Instructor")}</span>
+                                <span className="block truncate font-semibold text-slate-200">{course.instructor.name}</span>
+                            </span>
+                        </div>
                     </div>
 
-                    {/* ===== Instructor Image Avatar ===== */}
-                    <div className="flex items-center justify-center self-center lg:self-auto shrink-0 pt-4 lg:pt-0">
+                    {/* ===== Instructor Image Avatar (small tablets and up) ===== */}
+                    <div className="hidden sm:flex items-center justify-center self-center lg:self-auto shrink-0 pt-4 lg:pt-0">
                         <div className="relative">
                             {/* Multiple glow rings for a halo effect */}
                             <div className="absolute inset-0 rounded-full bg-(--accent)/30 blur-2xl scale-125" />
@@ -167,7 +181,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
 
                             {/* Instructor Label */}
                             <div className="absolute -bottom-2 inset-x-0 flex justify-center">
-                                <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-(--accent)/60 text-[11px] font-medium text-(--accent) whitespace-nowrap shadow-[0_0_18px_rgba(var(--accent-rgb),0.7)]">{t("EN:")} {course.instructor.name}
+                                <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-(--accent)/60 text-[11px] font-medium text-(--accent) whitespace-nowrap shadow-[0_0_18px_rgba(var(--accent-rgb),0.7)]">{course.instructor.name}
                                 </span>
                             </div>
                         </div>

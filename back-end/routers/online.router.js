@@ -1,7 +1,9 @@
 import { Router } from "express";
+import { allow } from "../utils/rbac.js";
+import { mayUploadVideo } from "../utils/videoAccess.js";
 import {
     list_courses, get_course, public_catalog, apply, my_applications, withdraw_application,
-    manage_list, manage_get, manage_teachers, manage_create, manage_update, manage_publish, manage_delete, manage_catalog, manage_review, upload_course_image,
+    manage_list, manage_get, manage_teachers, manage_create, manage_update, manage_publish, manage_cancel, manage_delete, manage_catalog, manage_review, upload_course_image,
     list_applications, review_application, export_applications, application_document, dashboard
 } from "../controllers/online.controller.js";
 import {
@@ -10,7 +12,7 @@ import {
     attendance_roster, save_attendance, unlock_attendance, attendance_sessions, attendance_report, my_attendance
 } from "../controllers/onlinePeople.controller.js";
 import {
-    list_teachers, create_teacher, teacher_profile, update_teacher, assign_courses, set_teacher_status, remove_teacher, message_teacher,
+    list_teachers, create_teacher, teacher_profile, update_teacher, assign_courses, set_teacher_status, remove_teacher, delete_teacher, message_teacher,
     list_teacher_payments, save_teacher_payment, generate_payroll, delete_teacher_payment, export_teacher_payments, my_payments
 } from "../controllers/onlineTeachers.controller.js";
 import {
@@ -27,11 +29,16 @@ import {
     list_student_accountability, list_teacher_accountability, my_accountability, list_notes, add_note, acknowledge_note, delete_note
 } from "../controllers/onlineAccountability.controller.js";
 import {
-    list_live_classes, create_live_class, update_live_class, cancel_live_class, delete_live_class, live_class_joined, join_live_class
+    list_live_classes, save_lesson_live, cancel_lesson_live, delete_lesson_live, live_class_joined, join_live_class
 } from "../controllers/onlineLive.controller.js";
 import { loadOnlineSettings } from "../utils/onlineSettings.js";
-import { verifyToken, requireRoles, requireProgram } from "../middleware/auth.middleware.js";
+import { forum_courses, list_topics, create_topic, get_topic, reply_topic, edit_post, remove_post, moderate_topic } from "../controllers/onlineForum.controller.js";
+import { rateLimit, byAddress } from "../middleware/security.js";
+import { verifyToken, requireRoles, requireProgram, requireArea } from "../middleware/auth.middleware.js";
 import { signupUpload, lessonUpload, courseImageUpload, videoUpload } from "../config/upload.js";
+import { get_plan, save_plan, tick_topic, skip_day } from "../controllers/coursePlan.controller.js";
+import { list_quizzes, get_quiz, create_quiz, update_quiz, delete_quiz, control_quiz, quiz_results, quiz_live, answer_quiz } from "../controllers/quizzes.controller.js";
+import { list_assignments, get_assignment, create_assignment, update_assignment, delete_assignment, set_assignment_status, assignment_results, my_assignment, start_assignment, save_answers, submit_assignment as hand_in_assignment, classroom_assessments } from "../controllers/assignments.controller.js";
 
 // Mounted at /api/online — the Online program (courses, applications, course fees, students, attendance, lessons, teachers and salaries)
 const router = Router();
@@ -45,7 +52,8 @@ router.use((req, res, next) => {
 });
 
 const staff = [verifyToken, requireRoles("admin", "teacher"), requireProgram("online")];
-const admins = [verifyToken, requireRoles("admin")];
+// Admin-only routes also check the admin's access level for that part (config/adminAccess.js)
+const adminsFor = (area) => [verifyToken, requireRoles("admin"), requireArea(area)];
 const students = [verifyToken, requireRoles("student")];
 const teachers = [verifyToken, requireRoles("teacher"), requireProgram("online")];
 
@@ -55,14 +63,14 @@ router.get("/courses", list_courses);
 router.get("/courses/:slug", get_course);
 
 // Students
-router.post("/courses/:id/apply", students, signupUpload, apply);
+router.post("/courses/:id/apply", students, allow("student.applyOnline"), signupUpload, apply);
 router.get("/my-applications", students, my_applications);
 router.delete("/my-applications/:id", students, withdraw_application);
 router.get("/my-attendance", students, my_attendance);
 router.get("/classroom", students, my_classroom);
 router.get("/classroom/:courseId", students, classroom_course);
-router.put("/classroom/:courseId/feedback", students, rate_course);
-router.post("/classroom/live/:id/join", students, join_live_class);
+router.put("/classroom/:courseId/feedback", students, allow("student.rateCourses"), rate_course);
+router.post("/classroom/live/:id/join", students, allow("student.liveClasses"), join_live_class);
 router.post("/classroom/lessons/:id/open", students, open_lesson);
 router.post("/classroom/lessons/:id/complete", students, complete_lesson);
 router.post("/classroom/lessons/:id/quiz", students, submit_quiz);
@@ -70,11 +78,11 @@ router.post("/classroom/lessons/:id/submit", students, submit_assignment);
 
 // Course fees: students pay after approval; admins confirm, record cash, waive and export
 router.post("/fees/card/verify", students, verify_fee_card);
-router.get("/fees/export.csv", admins, export_fees);
-router.get("/fees", admins, list_fees);
-router.patch("/fees/:id", admins, review_fee);
-router.post("/fees/:id/record", admins, record_fee);
-router.post("/fees/:id/waive", admins, waive_fee);
+router.get("/fees/export.csv", adminsFor("fees"), export_fees);
+router.get("/fees", adminsFor("fees"), list_fees);
+router.patch("/fees/:id", adminsFor("fees"), review_fee);
+router.post("/fees/:id/record", adminsFor("fees"), record_fee);
+router.post("/fees/:id/waive", adminsFor("fees"), waive_fee);
 router.get("/fees/:id", students, my_fee);
 router.post("/fees/:id/pay", students, submit_fee);
 router.delete("/fees/:id/pay", students, cancel_fee);
@@ -86,86 +94,132 @@ router.get("/files/:filename", [verifyToken, requireRoles("admin", "teacher", "s
 // Admins and teachers
 router.get("/dashboard", staff, dashboard);
 router.get("/manage/catalog", staff, manage_catalog);
-router.post("/manage/course-image", staff, courseImageUpload, upload_course_image);
+router.post("/manage/course-image", adminsFor("courses"), courseImageUpload, upload_course_image);
 router.get("/manage/courses", staff, manage_list);
-router.post("/manage/courses", staff, manage_create);
-router.get("/manage/teachers", admins, manage_teachers);
-router.get("/manage/courses/:id", staff, manage_get);
-router.put("/manage/courses/:id", staff, manage_update);
-router.patch("/manage/courses/:id/publish", admins, manage_publish);
-router.patch("/manage/courses/:id/review", admins, manage_review);
-router.delete("/manage/courses/:id", admins, manage_delete);
+// Only admins create courses; teachers teach the courses an admin assigns them
+router.post("/manage/courses", adminsFor("courses"), manage_create);
+router.get("/manage/teachers", adminsFor("courses"), manage_teachers);
+// The course editor is for admins only; teachers use the course list above in Lessons, Students, Attendance and Reports
+router.get("/manage/courses/:id", adminsFor("courses"), manage_get);
+router.put("/manage/courses/:id", adminsFor("courses"), manage_update);
+router.patch("/manage/courses/:id/publish", adminsFor("courses"), manage_publish);
+router.patch("/manage/courses/:id/cancel", adminsFor("courses"), manage_cancel);
+router.patch("/manage/courses/:id/review", adminsFor("courses"), manage_review);
+router.delete("/manage/courses/:id", adminsFor("courses"), manage_delete);
 
 // Admins: applications
-router.get("/applications", admins, list_applications);
-router.get("/applications/export.csv", admins, export_applications);
-router.patch("/applications/:id", admins, review_application);
-router.get("/applications/:id/documents/:filename", admins, application_document);
+router.get("/applications", adminsFor("applications"), list_applications);
+router.get("/applications/export.csv", adminsFor("applications"), export_applications);
+router.patch("/applications/:id", adminsFor("applications"), review_application);
+router.get("/applications/:id/documents/:filename", adminsFor("applications"), application_document);
 
 // Live classes (admins and the course's teachers)
-router.get("/live", staff, list_live_classes);
-router.post("/live", staff, create_live_class);
-router.put("/live/:id", staff, update_live_class);
-router.post("/live/:id/cancel", staff, cancel_live_class);
-router.delete("/live/:id", staff, delete_live_class);
+router.get("/live", staff, allow("teacherOnline.live"), list_live_classes);
+// A live class is part of a lesson: scheduled, changed, cancelled and removed from its lesson
+router.put("/lessons/:id/live", staff, allow("teacherOnline.live"), save_lesson_live);
+router.post("/lessons/:id/live/cancel", staff, allow("teacherOnline.live"), cancel_lesson_live);
+router.delete("/lessons/:id/live", staff, allow("teacherOnline.live"), delete_lesson_live);
 router.get("/live/:id/joined", staff, live_class_joined);
 
 // Students (admins: everyone; teachers: students in their courses)
-router.get("/students", staff, list_students);
-router.get("/students/export.csv", staff, export_students);
-router.get("/students/:id", staff, student_profile);
-router.patch("/students/:id", admins, update_student);
-router.patch("/students/:id/status", admins, set_student_status);
-router.post("/students/:id/message", staff, message_student);
-router.post("/enrollments/:id/remove", admins, remove_enrollment);
-router.post("/enrollments/:id/move", admins, move_enrollment);
-router.post("/enrollments/:id/complete", staff, complete_enrollment);
+router.get("/students", staff, allow("teacherOnline.students"), list_students);
+router.get("/students/export.csv", staff, allow("teacherOnline.students"), export_students);
+router.get("/students/:id", staff, allow("teacherOnline.students"), student_profile);
+router.patch("/students/:id", adminsFor("students"), update_student);
+router.patch("/students/:id/status", adminsFor("students"), set_student_status);
+router.post("/students/:id/message", staff, allow("teacherOnline.messageStudents"), message_student);
+router.post("/enrollments/:id/remove", adminsFor("students"), remove_enrollment);
+router.post("/enrollments/:id/move", adminsFor("students"), move_enrollment);
+router.post("/enrollments/:id/complete", staff, allow("teacherOnline.completeStudents"), complete_enrollment);
 
 // Attendance (admins and the course's teachers)
-router.get("/attendance/roster", staff, attendance_roster);
-router.put("/attendance", staff, save_attendance);
-router.post("/attendance/:id/unlock", admins, unlock_attendance);
+router.get("/attendance/roster", staff, allow("teacherOnline.attendance"), attendance_roster);
+router.put("/attendance", staff, allow("teacherOnline.attendance"), save_attendance);
+router.post("/attendance/:id/unlock", adminsFor("students"), unlock_attendance);
 router.get("/attendance/sessions", staff, attendance_sessions);
 router.get("/attendance/report", staff, attendance_report);
 
 // Lessons & videos (admins and the course's teachers)
+// Quizzes (live, synchronized) and assignments (each student at their own pace): their own activities in a course
+const everyone = [verifyToken, requireRoles("student", "teacher", "admin"), requireProgram("online")];
+router.get("/quizzes", staff, list_quizzes);
+router.post("/quizzes", staff, create_quiz);
+router.get("/quizzes/:id/live", everyone, quiz_live);
+router.post("/quizzes/:id/answer", students, answer_quiz);
+router.get("/quizzes/:id/results", staff, quiz_results);
+router.post("/quizzes/:id/control", staff, control_quiz);
+router.get("/quizzes/:id", staff, get_quiz);
+router.put("/quizzes/:id", staff, update_quiz);
+router.delete("/quizzes/:id", staff, delete_quiz);
+router.get("/assignments", staff, list_assignments);
+router.post("/assignments", staff, create_assignment);
+router.get("/assignments/:id/me", students, my_assignment);
+router.post("/assignments/:id/start", students, start_assignment);
+router.put("/assignments/:id/answers", students, save_answers);
+router.post("/assignments/:id/submit", students, hand_in_assignment);
+router.get("/assignments/:id/results", staff, assignment_results);
+router.post("/assignments/:id/status", staff, set_assignment_status);
+router.get("/assignments/:id", staff, get_assignment);
+router.put("/assignments/:id", staff, update_assignment);
+router.delete("/assignments/:id", staff, delete_assignment);
+router.get("/classroom/:courseId/assessments", students, classroom_assessments);
+
+// The course plan: topics ticked after each class (the course's teachers and admins)
+router.get("/teach/:id/plan", staff, get_plan);
+router.put("/teach/:id/plan", staff, save_plan);
+router.post("/teach/:id/plan/skip", staff, skip_day);
+router.patch("/teach/:id/plan/:topicId", staff, tick_topic);
+
 router.get("/lessons", staff, list_lessons);
-router.post("/lessons", staff, create_lesson);
-router.post("/lessons/reorder", staff, reorder_lessons);
-router.post("/lessons/upload", staff, lessonUpload, upload_lesson_file);
-router.post("/lessons/upload-video", staff, videoUpload("online"), upload_lesson_video);
-router.put("/lessons/:id", staff, update_lesson);
-router.patch("/lessons/:id/visibility", staff, set_lesson_visibility);
-router.delete("/lessons/:id", staff, delete_lesson);
+router.post("/lessons", staff, allow("teacherOnline.lessons"), create_lesson);
+router.post("/lessons/reorder", staff, allow("teacherOnline.lessons"), reorder_lessons);
+router.post("/lessons/upload", staff, allow("teacherOnline.lessons"), lessonUpload, upload_lesson_file);
+router.post("/lessons/upload-video", staff, allow("teacherOnline.lessons"), mayUploadVideo, videoUpload("online"), upload_lesson_video);
+router.put("/lessons/:id", staff, allow("teacherOnline.lessons"), update_lesson);
+router.patch("/lessons/:id/visibility", staff, allow("teacherOnline.lessons"), set_lesson_visibility);
+router.delete("/lessons/:id", staff, allow("teacherOnline.lessons"), delete_lesson);
 router.get("/lessons/:id/progress", staff, lesson_progress);
-router.patch("/lessons/:id/submissions/:student", staff, grade_submission);
+router.patch("/lessons/:id/submissions/:student", staff, allow("teacherOnline.grading"), grade_submission);
 
 // Teachers (admins)
-router.get("/teachers", admins, list_teachers);
-router.post("/teachers", admins, create_teacher);
-router.get("/teachers/:id", admins, teacher_profile);
-router.patch("/teachers/:id", admins, update_teacher);
-router.put("/teachers/:id/courses", admins, assign_courses);
-router.patch("/teachers/:id/status", admins, set_teacher_status);
-router.post("/teachers/:id/remove", admins, remove_teacher);
-router.post("/teachers/:id/message", admins, message_teacher);
+router.get("/teachers", adminsFor("teachers"), list_teachers);
+router.post("/teachers", adminsFor("teachers"), create_teacher);
+router.get("/teachers/:id", adminsFor("teachers"), teacher_profile);
+router.patch("/teachers/:id", adminsFor("teachers"), update_teacher);
+router.put("/teachers/:id/courses", adminsFor("teachers"), assign_courses);
+router.patch("/teachers/:id/status", adminsFor("teachers"), set_teacher_status);
+router.post("/teachers/:id/remove", adminsFor("teachers"), remove_teacher);
+router.delete("/teachers/:id", adminsFor("teachers"), delete_teacher);
+router.post("/teachers/:id/message", adminsFor("teachers"), message_teacher);
 
 // Teacher salaries (admins) and a teacher's own payments
-router.get("/teacher-payments", admins, list_teacher_payments);
-router.get("/teacher-payments/export.csv", admins, export_teacher_payments);
-router.put("/teacher-payments", admins, save_teacher_payment);
-router.post("/teacher-payments/generate", admins, generate_payroll);
-router.delete("/teacher-payments/:id", admins, delete_teacher_payment);
+router.get("/teacher-payments", adminsFor("payroll"), list_teacher_payments);
+router.get("/teacher-payments/export.csv", adminsFor("payroll"), export_teacher_payments);
+router.put("/teacher-payments", adminsFor("payroll"), save_teacher_payment);
+router.post("/teacher-payments/generate", adminsFor("payroll"), generate_payroll);
+router.delete("/teacher-payments/:id", adminsFor("payroll"), delete_teacher_payment);
 router.get("/my-payments", teachers, my_payments);
 
 // Accountability: staff follow students, admins follow online teachers, everyone sees their own file
 router.get("/accountability/students", staff, list_student_accountability);
-router.get("/accountability/teachers", admins, list_teacher_accountability);
+router.get("/accountability/teachers", adminsFor("teachers"), list_teacher_accountability);
 router.get("/accountability/me", [verifyToken, requireRoles("student", "teacher")], my_accountability);
 router.get("/accountability/notes", staff, list_notes);
-router.post("/accountability/notes", staff, add_note);
+router.post("/accountability/notes", staff, allow("teacherOnline.notes"), add_note);
 router.post("/accountability/notes/:id/acknowledge", [verifyToken, requireRoles("student", "teacher")], acknowledge_note);
-router.delete("/accountability/notes/:id", admins, delete_note);
+router.delete("/accountability/notes/:id", adminsFor("accountability"), delete_note);
+
+// Course forum: the course's students (enrolled, fee paid), its teachers and admins (checked per course in the controller)
+const forumMembers = [verifyToken, requireRoles("admin", "teacher", "student"), requireProgram("online"), allow("teacherOnline.forum", "student.forum")];
+const forumPosting = rateLimit("forum-post", { max: 30, windowMinutes: 15, key: byAddress });
+router.get("/forum", forumMembers, forum_courses);
+router.get("/forum/topics/:id", forumMembers, get_topic);
+router.post("/forum/topics/:id/replies", forumMembers, forumPosting, reply_topic);
+router.patch("/forum/topics/:id", forumMembers, moderate_topic);
+router.patch("/forum/posts/:id", forumMembers, edit_post);
+router.delete("/forum/posts/:id", forumMembers, remove_post);
+router.get("/forum/:courseId", forumMembers, list_topics);
+router.post("/forum/:courseId", forumMembers, forumPosting, create_topic);
 
 // Notifications (everyone signed in)
 router.get("/notifications", verifyToken, list_notifications);
@@ -175,9 +229,9 @@ router.delete("/notifications/:id", verifyToken, delete_notification);
 
 // Settings (teachers read the attendance rules; admins change them) and reports
 router.get("/settings", staff, get_settings);
-router.put("/settings", admins, update_settings);
+router.put("/settings", adminsFor("settings"), update_settings);
 router.get("/my-report", students, get_my_report);
-router.get("/reports", staff, get_report);
-router.get("/reports/export.csv", staff, export_report);
+router.get("/reports", staff, allow("teacherOnline.reports"), get_report);
+router.get("/reports/export.csv", staff, allow("teacherOnline.reports"), export_report);
 
 export default router;

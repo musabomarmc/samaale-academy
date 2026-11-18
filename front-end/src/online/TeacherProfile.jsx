@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
     ArrowLeft, Ban, BookOpen, CalendarCheck, CalendarDays, Clock, GraduationCap, Loader2, Mail, MessageSquareQuote, Pencil, PlaySquare,
-    Send, ShieldCheck, Star, UserMinus, Users, Wallet
+    BadgeCheck, Send, ShieldCheck, Star, Trash2, UserMinus, Users, Wallet
 } from "lucide-react";
+import TeacherVideoAccess from "../components/TeacherVideoAccess.jsx";
+import CoursePayPicker, { emptyPay, payTerm, usePayLine } from "./components/CoursePay.jsx";
+import TeacherPaymentDialog from "./components/TeacherPaymentDialog.jsx";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, DAYS, FormField, dateLabel, inputClass, rateTone } from "./onlineKit.jsx";
-import { Modal, Notice, PAYOUT_METHODS, PAY_STATUS, Ring, Stars, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
+import { Modal, Notice, PAYOUT_METHODS, PAY_STATUS, Ring, Stars, money, monthLabel, primaryButton, secondaryButton, modalActions } from "./teachingKit.jsx";
 import { useT } from "../i18n/online.js";
-
 const COURSE_COLORS = [
     "from-blue-500 to-indigo-600", "from-emerald-500 to-teal-600", "from-fuchsia-500 to-pink-600",
     "from-amber-500 to-orange-600", "from-sky-500 to-cyan-600", "from-violet-500 to-purple-600"
@@ -47,6 +50,14 @@ const WeekSchedule = ({ courses }) => {
     );
 };
 
+// The teacher's assigned courses and how each pays: { [courseId]: { type, amount } } (no choice yet = monthly salary)
+const termsOf = (data) => Object.fromEntries(data.performance.courses.map((c) => {
+    const term = (data.teacher.teacher?.coursePay || []).find((x) => String(x.course) === String(c._id));
+    return [c._id, term && term.type !== "salary" ? { type: term.type, amount: String(term.amount ?? "") } : { ...emptyPay }];
+}));
+// For comparing: ids in order, amounts as numbers
+const normal = (terms) => Object.keys(terms).sort().map((k) => [k, terms[k].type, terms[k].type === "salary" ? 0 : Number(terms[k].amount || 0)]);
+
 // Online → Teachers → a teacher (admins)
 const TeacherProfile = () => {
     const t = useT();
@@ -58,7 +69,10 @@ const TeacherProfile = () => {
     const [message, setMessage] = useState(null);
     const [editing, setEditing] = useState(null);
     const [mail, setMail] = useState(null);
-    const [assigned, setAssigned] = useState(null);   // course ids while editing assignments
+    const [assigned, setAssigned] = useState(null);   // { [courseId]: { type, amount } } while editing assignments
+    const payLine = usePayLine();
+    const navigate = useNavigate();
+    const [paying, setPaying] = useState(null);       // { month, expected, breakdown, payment, status } while the payment dialog is open
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
@@ -67,7 +81,7 @@ const TeacherProfile = () => {
             if (cancelled) return;
             if (res.success) {
                 setData(res.data);
-                setAssigned(res.data.performance.courses.map((c) => c._id));
+                setAssigned(termsOf(res.data));
             } else setError(res.message);
         });
         return () => { cancelled = true; };
@@ -99,7 +113,26 @@ const TeacherProfile = () => {
         if (note === null) return;
         act(OnlineRequest(`/teachers/${id}/remove`, { body: { note } }));
     };
-    const changed = assigned && (assigned.length !== p.courses.length || assigned.some((cid) => !p.courses.some((c) => c._id === cid)));
+    const changed = assigned && JSON.stringify(normal(assigned)) !== JSON.stringify(normal(termsOf(data)));
+    const saveAssignments = () => act(OnlineRequest(`/teachers/${id}/courses`, { method: "PUT", body: { courses: Object.entries(assigned).map(([course, pay]) => payTerm(course, pay)) } }));
+    const pay = data.pay;
+    const thisMonth = payments.find((x) => x.month === data.month);
+    const payThisMonth = () => setPaying({ month: data.month, expected: pay?.total || 0, breakdown: pay, payment: thisMonth, status: "paid" });
+    const editPayment = (x) => setPaying(x.month === data.month
+        ? { month: x.month, expected: pay?.total || 0, breakdown: pay, payment: x, status: x.status }
+        : { month: x.month, expected: x.breakdown?.total ?? x.amount, breakdown: x.breakdown, payment: x, status: x.status });
+    const deleteTeacher = async () => {
+        if (!await confirmDialog({
+            title: t("Delete {{name}}?", { name: teacher.fullName }),
+            message: t("The account is deleted: they leave every course and can no longer sign in. Paid salaries stay in the books; unpaid salary records are removed. This cannot be undone."),
+            confirmLabel: t("Delete teacher"), tone: "danger"
+        })) return;
+        setBusy(true);
+        const res = await OnlineRequest(`/teachers/${id}`, { method: "DELETE" });
+        setBusy(false);
+        if (res.success) navigate("/online/teachers");
+        else setMessage({ ok: false, text: res.message });
+    };
     const paidTotal = payments.filter((x) => x.status === "paid").reduce((n, x) => n + x.amount, 0);
 
     const STATS = [
@@ -139,6 +172,7 @@ const TeacherProfile = () => {
                         {teacher.status === "suspended"
                             ? <button type="button" onClick={() => setStatus("active")} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-semibold hover:bg-emerald-600"><ShieldCheck className="h-4 w-4" /> {t("Reactivate")}</button>
                             : <button type="button" onClick={() => setStatus("suspended")} className="inline-flex items-center gap-1.5 rounded-xl bg-red-500/90 px-3 py-2 text-sm font-semibold hover:bg-red-600"><Ban className="h-4 w-4" /> {t("Suspend")}</button>}
+                        <button type="button" disabled={busy} onClick={deleteTeacher} className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur hover:bg-red-600"><Trash2 className="h-4 w-4" /> {t("Delete teacher")}</button>
                         {p.courses.length > 0 && <button type="button" onClick={remove} className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur hover:bg-red-500/80"><UserMinus className="h-4 w-4" /> {t("Remove from program")}</button>}
                     </div>
                 </div>
@@ -164,36 +198,44 @@ const TeacherProfile = () => {
                 ))}
             </div>
 
+            <TeacherVideoAccess key={teacher._id} teacher={teacher} className="bg-white dark:bg-gray-900 sm:max-w-xl" />
+
             <Panel title={t("Weekly schedule")} action={<span className="inline-flex items-center gap-1 text-xs text-gray-500"><Clock className="h-3.5 w-3.5" /> {t("Somalia time")}</span>}>
                 <WeekSchedule courses={p.courses} />
             </Panel>
 
             <div className="grid gap-6 lg:grid-cols-5">
                 <Panel title={t("Assigned courses")} className="lg:col-span-3"
-                    action={changed && <button type="button" disabled={busy} onClick={() => act(OnlineRequest(`/teachers/${id}/courses`, { method: "PUT", body: { courses: assigned } }))} className={primaryButton}>{t("Save assignments")}</button>}>
+                    action={changed && <button type="button" disabled={busy} onClick={saveAssignments} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("Save assignments")}</button>}>
                     {!allCourses.length ? <EmptyState Icon={BookOpen} title={t("No online courses yet")} action={<Link to="/online/manage/new" className={secondaryButton}>{t("Create a course")}</Link>} /> : (
-                        <ul className="grid gap-2 sm:grid-cols-2">
+                        <ul className="grid items-start gap-2 sm:grid-cols-2">
                             {allCourses.map((c) => {
-                                const on = assigned?.includes(c._id);
+                                const on = Boolean(assigned?.[c._id]);
                                 return (
-                                    <li key={c._id}>
-                                        <label className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition ${on ? "border-blue-400 bg-blue-50/70 dark:border-blue-800 dark:bg-blue-950/30" : "border-gray-200 hover:border-gray-300 dark:border-gray-800"}`}>
+                                    <li key={c._id} className={`rounded-2xl border transition ${on ? "border-blue-400 bg-blue-50/70 shadow-sm shadow-blue-500/10 dark:border-blue-800 dark:bg-blue-950/30" : "border-gray-200 hover:border-gray-300 dark:border-gray-800 dark:hover:border-gray-700"}`}>
+                                        <label className="flex cursor-pointer items-center gap-3 p-3">
                                             <input type="checkbox" checked={on} disabled={teacher.status !== "active" && !on} className="h-4 w-4 rounded accent-blue-600"
-                                                onChange={(e) => setAssigned(e.target.checked ? [...assigned, c._id] : assigned.filter((x) => x !== c._id))} />
+                                                onChange={(e) => setAssigned(e.target.checked ? { ...assigned, [c._id]: { ...emptyPay } } : Object.fromEntries(Object.entries(assigned).filter(([x]) => x !== c._id)))} />
                                             <span className="min-w-0 flex-1">
                                                 <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">{c.title}</span>
-                                                <span className="block text-xs text-gray-500 dark:text-gray-400">{c.published ? t("Published · {{availability}}", { availability: t(c.availability) }) : t("Draft")}</span>
+                                                <span className="block text-xs text-gray-500 dark:text-gray-400">{c.published ? t("Published · {{availability}}", { availability: t(c.availability) }) : t("Draft")}{c.price > 0 && ` · ${money(c.price)} ${t("/ month")}`}</span>
                                             </span>
                                         </label>
+                                        {on && (
+                                            <div className="border-t border-blue-200/70 px-3 pb-3 pt-2.5 dark:border-blue-900/60">
+                                                <CoursePayPicker value={assigned[c._id]} onChange={(v) => setAssigned({ ...assigned, [c._id]: v })} salary={teacher.teacher?.salary || 0} price={c.price} />
+                                            </div>
+                                        )}
                                     </li>
                                 );
                             })}
                         </ul>
                     )}
                     {teacher.status !== "active" && <p className="mt-3 text-xs text-gray-500">{t("Reactivate this teacher to assign new courses.")}</p>}
+                    {changed && <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-400">{t("You have unsaved changes. Save assignments to apply them.")}</p>}
                 </Panel>
 
-                <Panel title={t("Salary")} className="lg:col-span-2" action={<Link to="/online/payments" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">{t("Record a payment")}</Link>}>
+                <Panel title={t("Pay")} className="lg:col-span-2" action={<Link to="/online/payments" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">{t("All salaries")}</Link>}>
                     <div className="flex items-end justify-between gap-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 dark:from-emerald-950/40 dark:to-teal-950/30">
                         <span>
                             <span className="block text-xs uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{t("Monthly salary")}</span>
@@ -203,6 +245,33 @@ const TeacherProfile = () => {
                             {teacher.teacher?.payout?.method ? <>{PAYOUT_METHODS[teacher.teacher.payout.method]}<br /><span className="font-mono">{teacher.teacher.payout.number}</span></> : t("Payout method not set")}
                         </span>
                     </div>
+                    {pay && (
+                        <div className="mt-3 rounded-2xl border border-gray-100 p-3 text-sm dark:border-gray-800">
+                            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{t("Earned in {{month}}", { month: monthLabel(data.month) })}</p>
+                            <ul className="space-y-1.5">
+                                <li className="flex justify-between gap-3"><span className="text-gray-600 dark:text-gray-300">{t("Monthly salary")}</span><span className="font-semibold text-gray-900 dark:text-white">{money(pay.salary)}</span></li>
+                                {pay.courses.map((line) => (
+                                    <li key={line.course} className="flex justify-between gap-3">
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-gray-600 dark:text-gray-300">{line.title}</span>
+                                            <span className="block text-xs text-gray-400">{payLine(line)}</span>
+                                        </span>
+                                        <span className="font-semibold text-gray-900 dark:text-white">{line.type === "salary" ? "—" : money(line.earned)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="mt-2 flex justify-between border-t border-gray-100 pt-2 font-bold text-gray-900 dark:border-gray-800 dark:text-white"><span>{t("Total")}</span><span>{money(pay.total)}</span></p>
+                            {pay.courses.some((l) => l.type === "share") && <p className="mt-1 text-xs text-gray-400">{t("Percentage pay grows as course fees come in during the month.")}</p>}
+                        </div>
+                    )}
+                    {thisMonth?.status === "paid" ? (
+                        <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><BadgeCheck className="h-4 w-4" /> {t("{{month}} is paid: {{amount}}", { month: monthLabel(data.month), amount: money(thisMonth.amount) })}</p>
+                    ) : (
+                        <button type="button" onClick={payThisMonth} disabled={!(pay?.total > 0) && !thisMonth}
+                            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:opacity-50">
+                            <BadgeCheck className="h-5 w-5" /> {t("Pay {{month}}: {{amount}}", { month: monthLabel(data.month, "short"), amount: money(thisMonth?.amount ?? pay?.total) })}
+                        </button>
+                    )}
                     <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t("Paid in total:")} <strong className="text-gray-800 dark:text-gray-200">{money(paidTotal)}</strong></p>
                     {!payments.length ? <p className="mt-4 text-sm text-gray-500">{t("No salary records yet.")}</p> : (
                         <ul className="mt-3 max-h-72 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800">
@@ -217,6 +286,7 @@ const TeacherProfile = () => {
                                         <span className="block font-bold text-gray-900 dark:text-white">{money(x.amount)}</span>
                                         <Badge tone={PAY_STATUS[x.status].tone}>{PAY_STATUS[x.status].label}</Badge>
                                     </span>
+                                    <button type="button" onClick={() => editPayment(x)} aria-label={t("Edit payment")} title={t("Edit or delete")} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"><Pencil className="h-4 w-4" /></button>
                                 </li>
                             ))}
                         </ul>
@@ -245,7 +315,7 @@ const TeacherProfile = () => {
             </Panel>
 
             {editing && (
-                <Modal title={t("Edit teacher")} onClose={() => setEditing(null)}>
+                <Modal title={t("Edit teacher")} Icon={Pencil} onClose={() => setEditing(null)}>
                     <form onSubmit={(e) => { e.preventDefault(); act(OnlineRequest(`/teachers/${id}`, { method: "PATCH", body: { ...editing, salary: Number(editing.salary || 0) } }), () => setEditing(null)); }} className="space-y-4">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField label={t("Full name")}><input required value={editing.fullName} onChange={(e) => setEditing({ ...editing, fullName: e.target.value })} className={inputClass} /></FormField>
@@ -263,7 +333,7 @@ const TeacherProfile = () => {
                             </FormField>
                             <FormField label={t("Number / account")}><input value={editing.payout.number} onChange={(e) => setEditing({ ...editing, payout: { ...editing.payout, number: e.target.value } })} placeholder="61…" className={inputClass} /></FormField>
                         </div>
-                        <div className="flex justify-end gap-2 pt-2">
+                        <div className={modalActions}>
                             <button type="button" onClick={() => setEditing(null)} className={secondaryButton}>{t("Cancel")}</button>
                             <button type="submit" disabled={busy} className={primaryButton}>{t("Save")}</button>
                         </div>
@@ -271,12 +341,17 @@ const TeacherProfile = () => {
                 </Modal>
             )}
 
+            {paying && (
+                <TeacherPaymentDialog teacher={teacher} {...paying} onClose={() => setPaying(null)}
+                    onDone={(text) => { setMessage({ ok: true, text }); setRound((n) => n + 1); }} />
+            )}
+
             {mail && (
-                <Modal title={t("Message {{fullName}}", { fullName: teacher.fullName })} onClose={() => setMail(null)}>
+                <Modal title={t("Message {{fullName}}", { fullName: teacher.fullName })} Icon={Mail} onClose={() => setMail(null)}>
                     <form onSubmit={(e) => { e.preventDefault(); act(OnlineRequest(`/teachers/${id}/message`, { body: mail }), () => setMail(null)); }} className="space-y-3">
                         <input required value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} placeholder={t("Subject")} aria-label={t("Subject")} maxLength={120} className={inputClass} />
                         <textarea required value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} placeholder={t("Your message (sent by email)")} aria-label={t("Message")} rows={5} className={inputClass} />
-                        <div className="flex justify-end gap-2">
+                        <div className={modalActions}>
                             <button type="button" onClick={() => setMail(null)} className={secondaryButton}>{t("Cancel")}</button>
                             <button type="submit" disabled={busy} className={primaryButton}><Send className="h-4 w-4" /> {t("Send email")}</button>
                         </div>

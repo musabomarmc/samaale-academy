@@ -164,7 +164,7 @@ const AssistantWidget = () => {
                 <section
                     role="dialog"
                     aria-label={t("Samaale AI assistant")}
-                    className="fixed z-[60] inset-0 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[400px] sm:h-[min(640px,calc(100vh-2.5rem))] flex flex-col bg-white dark:bg-slate-900 sm:rounded-3xl shadow-2xl ring-1 ring-black/10 dark:ring-white/10 overflow-hidden animate-fade-in"
+                    className="fixed z-[60] inset-0 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[400px] sm:h-[min(640px,calc(100dvh-2.5rem))] flex flex-col bg-white dark:bg-slate-900 sm:rounded-3xl shadow-2xl ring-1 ring-black/10 dark:ring-white/10 overflow-hidden animate-fade-in"
                 >
                     <header className="relative flex items-center gap-3 px-4 py-3.5 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 text-white">
                         <span className="relative">

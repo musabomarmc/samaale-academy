@@ -7,7 +7,6 @@ import {
 import { useApi } from "../context/api.context.jsx";
 import { AccentProvider, ACCENTS, Alert } from "../components/FormKit.jsx";
 import AuthLayout, { Highlights } from "./components/AuthLayout.jsx";
-import { catalogStats } from "../offline/courses.js";
 import StudentSignUp from "./signup/StudentSignUp.jsx";
 import AdminSignUp from "./signup/AdminSignUp.jsx";
 import { useT, tr } from "../i18n/online.js";
@@ -25,7 +24,7 @@ const ROLES = {
             get text() { return tr("Create your account and begin with the course of your choice, at your own pace and on any device."); },
             points: [
                 [Sparkles, "Seven days of free access to begin"],
-                [BookOpen, `${catalogStats.courses} project-based courses and ${catalogStats.lessons} lessons`],
+                [BookOpen, "Live classes and self-paced video courses"],
                 [Award, "A verifiable certificate when you finish"],
                 [Bot, "Samaale AI to help you at any hour"]
             ]
@@ -116,7 +115,7 @@ const Sign_up = () => {
                                     <button type="button" onClick={loadConfig} className="underline font-medium">{t("Try again")}</button>
                                 </Alert>
                             ) : !config ? (
-                                <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                                <div className="flex justify-center py-8 sm:py-12"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
                             ) : (
                                 // key resets the form when the role changes
                                 <Form key={role} config={config} onDone={setResult} />

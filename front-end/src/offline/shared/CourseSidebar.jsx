@@ -1,12 +1,14 @@
-import { CheckCircle2, ChevronDown, Circle, FileText, Play, Route } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Clock, FileText, Paperclip, Play, Route } from "lucide-react";
 import { useT } from "../../i18n/online.js";
 
 const CourseSidebar = (
     {
         sections, activeLessonId, expandedSectionId,
-        onToggleSection, onSelectLesson, progress, hasVideo, completedLessons = new Set() }
+        onToggleSection, onSelectLesson, progress, hasVideo, completedLessons = new Set(), durationOf }
 ) => {
     const t = useT();
+    // a lesson's length: its video's real length when known (CoursePlayer), else the time the teacher typed
+    const lengthOf = (lesson) => durationOf?.(lesson) || (lesson.duration ? t(lesson.duration) : "");
 
     return (
         <aside className="w-full h-full min-h-0 flex flex-col bg-white dark:bg-slate-900 overflow-hidden">
@@ -100,8 +102,11 @@ const CourseSidebar = (
                                                     >
                                                         {t(lesson.title)}
                                                     </strong>
-                                                    <small className="block text-xs text-slate-500 dark:text-slate-400 truncate">
-                                                        {t(lesson.duration)} · {withVideo ? t("Video + notes") : t("Guided notes")}
+                                                    <small className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
+                                                        {lengthOf(lesson) && <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums text-slate-600 dark:text-slate-300"><Clock size={11} />{lengthOf(lesson)}</span>}
+                                                        {lengthOf(lesson) && <span aria-hidden>·</span>}
+                                                        <span className="truncate">{withVideo ? t("Video + notes") : t("Guided notes")}</span>
+                                                        {lesson.files > 0 && <span className="inline-flex shrink-0 items-center gap-0.5" title={t("Lesson files")}><Paperclip size={11} />{lesson.files}</span>}
                                                     </small>
                                                 </span>
 

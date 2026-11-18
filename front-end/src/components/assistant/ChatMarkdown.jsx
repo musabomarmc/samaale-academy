@@ -1,7 +1,7 @@
 // Minimal, safe Markdown for chat replies: code blocks, lists, headings, **bold**, *italic*, `code`, links.
 // Builds React elements (no innerHTML), so model output can never inject HTML.
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\))/g;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]*)\))/g;
 
 const inline = (text, keyBase) => {
     const out = [];

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
-    ArrowLeft, Award, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, ClipboardCheck, Clock, Download, ExternalLink, FileText, ListChecks, Loader2,
-    Lock, PlayCircle, RotateCcw, Send, Star, Wallet, X
+    ArrowLeft, Award, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, ClipboardCheck, Clock, ExternalLink, FileText, ListChecks, Loader2,
+    Lock, PlayCircle, Radio, RotateCcw, Send, Star, Wallet, X
 } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { dateLabel, inputClass, teacherNames } from "./onlineKit.jsx";
-import { Notice, VideoEmbed, fileSize, lessonFileUrl, money, primaryButton, secondaryButton } from "./teachingKit.jsx";
-import StudentLive from "./StudentLive.jsx";
+import { Notice, VideoEmbed, durationText, money, primaryButton, secondaryButton } from "./teachingKit.jsx";
+import { LessonLiveCard, hms, liveState, useServerClock } from "./LessonLive.jsx";
+import ClassroomAssessments from "./assess/ClassroomAssessments.jsx";
+import { StudentMaterials } from "./LessonMaterials.jsx";
 import { useT } from "../i18n/online.js";
 
 const Quiz = ({ lesson, onSubmitted }) => {
@@ -179,6 +181,7 @@ const ClassroomCourse = () => {
     const [tab, setTab] = useState("overview");
     const [message, setMessage] = useState(null);
     const opened = useRef(new Set());
+    const now = useServerClock(data?.serverNow);
 
     useEffect(() => {
         let cancelled = false;
@@ -209,7 +212,7 @@ const ClassroomCourse = () => {
         return (
             <Page>
                 <Link to="/online/classroom" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"><ArrowLeft className="h-4 w-4" /> {t("My classroom")}</Link>
-                <div className="mx-auto max-w-lg rounded-3xl border border-gray-200/80 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
+                <div className="mx-auto max-w-lg rounded-3xl border border-gray-200/80 bg-white p-5 sm:p-8 text-center dark:border-gray-800 dark:bg-gray-900">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"><Lock className="h-7 w-7" /></span>
                     <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">{locked.course?.title}</h1>
                     <p className="mt-2 text-gray-600 dark:text-gray-400">{locked.fee?.status === "pending" ? t("Your payment is waiting for confirmation. The classroom opens as soon as it is confirmed.") : t("Pay the course fee to open your classroom.")}</p>
@@ -255,7 +258,25 @@ const ClassroomCourse = () => {
                 <p className="text-sm text-gray-500 dark:text-gray-400"><strong className="text-gray-900 dark:text-white">{data.course.title}</strong>{data.course.teachers?.length > 0 && ` · ${teacherNames(data.course.teachers)}`}</p>
             </div>
 
-            <StudentLive live={data.live} />
+            {/* The next live class, in its lesson: one tap opens that lesson */}
+            {(() => {
+                const next = lessons.map((l, i) => ({ l, i, state: liveState(l.live, now) }))
+                    .filter((x) => ["upcoming", "opening", "live"].includes(x.state))
+                    .sort((a, b) => new Date(a.l.live.startsAt) - new Date(b.l.live.startsAt))[0];
+                if (!next || next.l._id === current?._id) return null;
+                const isLive = next.state === "live";
+                return (
+                    <button type="button" onClick={() => go(next.l)} className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition hover:-translate-y-0.5 ${isLive ? "bg-gradient-to-r from-red-500 to-rose-600 text-white shadow-lg shadow-rose-500/25" : "border border-red-200 bg-red-50 text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"}`}>
+                        <Radio className={`h-5 w-5 flex-shrink-0 ${isLive ? "animate-pulse" : ""}`} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                            {isLive ? t("Live now in lesson {{n}}: {{title}}", { n: next.i + 1, title: next.l.title }) : t("Live class in lesson {{n}}: {{title}}", { n: next.i + 1, title: next.l.title })}
+                        </span>
+                        {!isLive && <span className="font-mono text-sm font-bold tabular-nums">{hms(new Date(next.l.live.startsAt).getTime() - now)}</span>}
+                        <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${isLive ? "bg-white text-rose-600" : "bg-red-600 text-white"}`}>{t("Open lesson")}</span>
+                    </button>
+                );
+            })()}
+            <ClassroomAssessments courseId={courseId} />
 
             {!lessons.length ? (
                 <div className="rounded-3xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
@@ -264,11 +285,13 @@ const ClassroomCourse = () => {
             ) : (
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                     <div className="min-w-0 space-y-5">
-                        <VideoEmbed key={current._id} video={current.video} file={current.videoFile} title={current.title} />
+                        {/* The lesson's parts, each only when the teacher added it: live class, video (documents are under Materials) */}
+                        {current.live && <LessonLiveCard key={`${current._id}-live`} live={current.live} serverNow={data.serverNow} />}
+                        {(current.video || current.videoFile) && <VideoEmbed key={current._id} video={current.video} file={current.videoFile} title={current.title} />}
 
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0">
-                                <p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">{t("Lesson {{n}} of {{total}}", { n: index + 1, total: lessons.length })}{current.durationMinutes ? <span className="ml-2 inline-flex items-center gap-1 normal-case tracking-normal text-gray-500"><Clock className="h-3.5 w-3.5" /> {t("{{n}} min", { n: current.durationMinutes })}</span> : null}</p>
+                                <p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">{t("Lesson {{n}} of {{total}}", { n: index + 1, total: lessons.length })}{current.durationMinutes ? <span className="ml-2 inline-flex items-center gap-1 normal-case tracking-normal text-gray-500"><Clock className="h-3.5 w-3.5" /> {durationText(current.durationMinutes)}</span> : null}</p>
                                 <h1 className="mt-1 text-2xl font-extrabold text-gray-900 dark:text-white">{current.title}</h1>
                             </div>
                             <button type="button" onClick={toggleDone}
@@ -295,22 +318,7 @@ const ClassroomCourse = () => {
                                 {activeTab === "overview" && (current.description
                                     ? <p className="whitespace-pre-wrap leading-relaxed text-gray-700 dark:text-gray-300">{current.description}</p>
                                     : <p className="text-sm text-gray-400">{t("No description for this lesson.")}</p>)}
-                                {activeTab === "materials" && (
-                                    <ul className="grid gap-2 sm:grid-cols-2">
-                                        {current.resources.map((r) => (
-                                            <li key={r.file?.filename || r.url}>
-                                                <a href={r.file ? lessonFileUrl(r.file) : r.url} target="_blank" rel="noreferrer noopener" className="group flex items-center gap-3 rounded-2xl border border-gray-200 p-3 transition hover:border-blue-300 hover:bg-blue-50/50 dark:border-gray-800 dark:hover:border-blue-800 dark:hover:bg-blue-950/20">
-                                                    <span className="rounded-xl bg-sky-50 p-2 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400"><FileText className="h-5 w-5" /></span>
-                                                    <span className="min-w-0 flex-1">
-                                                        <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">{r.label}</span>
-                                                        {r.file && <span className="block truncate text-xs text-gray-500">{r.file.originalName} · {fileSize(r.file.size)}</span>}
-                                                    </span>
-                                                    {r.file ? <Download className="h-4 w-4 text-gray-400 group-hover:text-blue-600" /> : <ExternalLink className="h-4 w-4 text-gray-400 group-hover:text-blue-600" />}
-                                                </a>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
+                                {activeTab === "materials" && <StudentMaterials resources={current.resources} />}
                                 {activeTab === "quiz" && <Quiz key={current._id} lesson={current} onSubmitted={updateLesson} />}
                                 {activeTab === "assignment" && <Assignment key={current._id} lesson={current} onSubmitted={updateLesson} />}
                             </div>
@@ -347,7 +355,8 @@ const ClassroomCourse = () => {
                                                     <span className={`block truncate text-sm ${active ? "font-bold text-blue-800 dark:text-blue-200" : "font-medium text-gray-800 dark:text-gray-200"}`}>{l.title}</span>
                                                     <span className="flex gap-2 text-[11px] text-gray-400">
                                                         {(l.video || l.videoFile) && <span className="inline-flex items-center gap-0.5"><PlayCircle className="h-3 w-3" /> {t("Video")}</span>}
-                                                        {l.durationMinutes > 0 && <span>{t("{{n}} min", { n: l.durationMinutes })}</span>}
+                                                        {l.durationMinutes > 0 && <span>{durationText(l.durationMinutes)}</span>}
+                                                        {l.live && ["upcoming", "opening", "live"].includes(liveState(l.live, now)) && <span className="inline-flex items-center gap-0.5 font-semibold text-red-500"><Radio className="h-3 w-3" /> {t("Live")}</span>}
                                                         {l.quiz.length > 0 && <span className="inline-flex items-center gap-0.5"><ListChecks className="h-3 w-3" /> {t("Quiz")}</span>}
                                                         {l.assignment && <span className="inline-flex items-center gap-0.5"><ClipboardCheck className="h-3 w-3" /> {t("Task")}</span>}
                                                     </span>

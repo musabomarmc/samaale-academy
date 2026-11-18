@@ -6,10 +6,17 @@ import bcrypt from "bcrypt";
 import { connectDB } from "../config/db.js";
 import userTable from "../models/auth.model.js";
 
+import { passwordProblem, BCRYPT_ROUNDS } from "../utils/signupValidation.js";
+
 const [email, fullName, password] = process.argv.slice(2);
 
-if (!email || !fullName || !password || password.length < 10) {
-    console.error('Usage: npm run create-super-admin -- <email> "<full name>" <password (10+ chars)>');
+if (!email || !fullName || !password) {
+    console.error('Usage: npm run create-super-admin -- <email> "<full name>" <password (10+ chars, a letter and a number)>');
+    process.exit(1);
+}
+const problem = passwordProblem(password, "admin");
+if (problem) {
+    console.error(problem);
     process.exit(1);
 }
 
@@ -23,7 +30,7 @@ const user = await userTable.findOneAndUpdate(
         firstName,
         lastName: otherNames.join(" "),
         email: email.toLowerCase(),
-        password: await bcrypt.hash(password, 10),
+        password: await bcrypt.hash(password, BCRYPT_ROUNDS),
         role: "admin",
         status: "active",
         emailVerified: true,
@@ -35,4 +42,5 @@ const user = await userTable.findOneAndUpdate(
 );
 
 console.log(`Super admin ready: ${user.email}`);
+console.log("The password was typed on the command line: clear your shell history, or change the password after signing in.");
 await mongoose.disconnect();

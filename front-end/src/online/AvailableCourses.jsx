@@ -3,18 +3,18 @@ import { Link } from "react-router-dom";
 import { Loader2, Search, SearchX } from "lucide-react";
 import PageHero from "../components/PageHero.jsx";
 import { useApi } from "../context/api.context.jsx";
-import { CATEGORIES, LEVELS, inputClass, priceLabel } from "./onlineKit.jsx";
+import { CATEGORIES, LEVELS, inputClass, priceLabel, durationLabel } from "./onlineKit.jsx";
 import { useT, quiet } from "../i18n/online.js";
 import OnlineCourseCard, { CourseCover } from "./components/OnlineCourseCard.jsx";
 
 const PRICES = [["", "Any price"], ["0", "Free"], ["25", "Up to $25 a month"], ["50", "Up to $50 a month"], ["100", "Up to $100 a month"]];
-const DURATIONS = [["", "Any length"], ["4", "Up to 4 weeks"], ["8", "Up to 8 weeks"], ["12", "Up to 12 weeks"]];
+const DURATIONS = [["", "Any length"], ["1", "Up to 1 month"], ["3", "Up to 3 months"], ["6", "Up to 6 months"], ["12", "Up to 12 months"]];
 
 // Online → Available courses: scheduled classes open (or soon open) for applications
 const AvailableCourses = () => {
     const t = useT();
     const { OnlineRequest } = useApi();
-    const [filters, setFilters] = useState({ q: "", category: "", level: "", teacher: "", maxPrice: "", maxWeeks: "" });
+    const [filters, setFilters] = useState({ q: "", category: "", level: "", teacher: "", maxPrice: "", maxMonths: "" });
     const [result, setResult] = useState(null);
     const [catalog, setCatalog] = useState(null);
 
@@ -47,7 +47,7 @@ const AvailableCourses = () => {
             <PageHero eyebrow={t("Online program")} title={t("Available online courses")}
                 subtitle={t("Live, scheduled classes with a teacher and a group of fellow students. Choose a course and apply for a place.")} />
 
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
                 <div className="grid gap-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 p-4 sm:grid-cols-2 lg:grid-cols-6">
                     <label className="relative lg:col-span-2">
                         <span className="sr-only">{t("Search courses")}</span>
@@ -65,7 +65,7 @@ const AvailableCourses = () => {
                     <select aria-label={t("Price")} value={filters.maxPrice} onChange={set("maxPrice")} className={inputClass}>
                         {PRICES.map(([value, label]) => <option key={label} value={value}>{t(label)}</option>)}
                     </select>
-                    <select aria-label={t("Duration")} value={filters.maxWeeks} onChange={set("maxWeeks")} className={inputClass}>
+                    <select aria-label={t("Duration")} value={filters.maxMonths} onChange={set("maxMonths")} className={inputClass}>
                         {DURATIONS.map(([value, label]) => <option key={label} value={value}>{t(label)}</option>)}
                     </select>
                     <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-6">
@@ -79,9 +79,9 @@ const AvailableCourses = () => {
                 </div>
 
                 {!result ? (
-                    <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                    <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
                 ) : !courses.length ? (
-                    <div className="py-20 text-center">
+                    <div className="py-12 sm:py-20 text-center">
                         <SearchX className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-700" />
                         <p className="mt-3 font-semibold text-gray-900 dark:text-white">{t("No courses match these filters")}</p>
                         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("Try another category or price, or check back soon.")}</p>
@@ -94,9 +94,9 @@ const AvailableCourses = () => {
             </section>
 
             {catalog?.length > 0 && (
-                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-16">
                     <h2 className="text-2xl font-extrabold text-gray-900 dark:text-white">{t("All our online courses")}</h2>
-                    <p className="mt-1 text-gray-500 dark:text-gray-400">{t("New classes start regularly. When a class is scheduled, you can apply for a place.")}</p>
+                    <p className="mt-1 text-gray-500 dark:text-gray-400">{t("Each course below has a class you can join now or soon.")}</p>
                     <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         {catalog.map((c) => {
                             const next = c.classes[0];
@@ -104,7 +104,7 @@ const AvailableCourses = () => {
                                 <li key={c.id} className="group flex flex-col overflow-hidden rounded-3xl border border-gray-200/80 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900">
                                     <CourseCover course={c} />
                                     <div className="flex flex-1 flex-col p-5">
-                                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-sky-400">{t(c.level)} · {t("{{n}} weeks", { n: c.durationWeeks })}</p>
+                                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-sky-400">{t(c.level)} · {durationLabel(c)}</p>
                                         <h3 className="mt-1 text-lg font-extrabold text-gray-900 dark:text-white">{quiet(c.title)}</h3>
                                         <p className="mt-1 line-clamp-2 flex-1 text-sm leading-relaxed text-gray-600 dark:text-gray-400">{quiet(c.summary)}</p>
                                         {next ? (

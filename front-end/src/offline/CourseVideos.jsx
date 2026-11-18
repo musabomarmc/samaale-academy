@@ -7,27 +7,13 @@ import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, dateLabel, inputClass } from "../online/onlineKit.jsx";
 import { Modal, Notice, PageHeading, fileSize, primaryButton, secondaryButton, uploadWithProgress } from "../online/teachingKit.jsx";
 import { iconFor } from "../components/techIcons.js";
-import { courses as allCourses } from "./courses.js";
 import { useT } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import VideoLocked from "../components/VideoLocked.jsx";
+import { videoAccess } from "../utils/roles.js";
 
-// The built-in courses' lessons are defined in the front-end; each course's file is loaded only when it is opened here.
-// Courses created in Offline → Courses come from the server.
-const LESSONS = {
-    reactjs: () => import("./React js Course/courseData.js").then((m) => m.ReactjsCourse),
-    "react-native": () => import("./React Native course/courseData.js").then((m) => m.reactNativeCourse),
-    nodejs: () => import("./Nodejs course/courseData.js").then((m) => m.nodejsCourse),
-    javascript: () => import("./JavaScript course/courseData.js").then((m) => m.javascriptCourse)
-};
-
-// the built-in courses that have lessons (the others are coming soon)
-const builtIn = allCourses.filter((c) => LESSONS[c.id]);
-const outlineOf = async (id, OfflineRequest) => {
-    if (LESSONS[id]) {
-        const res = await OfflineRequest(`/manage/built-in/${id}`, { method: "GET" });
-        if (!res.success) throw new Error(res.message || "Could not load course outline");
-        if (res.data.sections.length) return res.data.sections;
-        return (await LESSONS[id]()).sections;
-    }
+// The lesson outline of a course created in Offline → Courses (drafts too, for staff)
+const outlineOf = async (id) => {
     const res = await fetch(`/api/offline/courses/${id}`, { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
     return res.data?.sections || [];
 };
@@ -44,8 +30,10 @@ const Player = ({ src, title }) => (
 // Picks a video and uploads it for one lesson, showing the progress
 const UploadVideo = ({ course, lesson, admin, replace, onDone }) => {
     const t = useT();
+    const { user } = useApi();
     const input = useRef(null);
     const [progress, setProgress] = useState(null);
+    if (!videoAccess(user).upload) return <VideoLocked className="">{t("Video uploads are turned off for your account")}</VideoLocked>;
     const pick = async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -123,9 +111,10 @@ const CourseVideos = () => {
     const admin = user?.role === "admin";
     const [params, setParams] = useSearchParams();
     const [created, setCreated] = useState([]);         // courses made in Offline → Courses (drafts too)
-    const course = params.get("course") || builtIn[0].id;
+    const [loaded, setLoaded] = useState(false);
     const setCourse = (id) => setParams({ course: id }, { replace: true });
-    const courses = [...builtIn, ...created.map((c) => ({ id: c.slug, courseName: c.title, icon: iconFor(c.title), draft: c.status !== "published" }))];
+    const courses = created.map((c) => ({ id: c.slug, courseName: c.title, icon: iconFor(c.title), draft: c.status !== "published" }));
+    const course = params.get("course") || courses[0]?.id || "";
     const [outline, setOutline] = useState(null);       // { course, sections }
     const [outlineError, setOutlineError] = useState(null);
     const [videos, setVideos] = useState(null);         // { course, data }
@@ -136,23 +125,27 @@ const CourseVideos = () => {
 
     useEffect(() => {
         let cancelled = false;
-        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setCreated(res.data || []));
+        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => {
+            if (cancelled) return;
+            setCreated(res.data || []);
+            setLoaded(true);
+        });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
+        if (!course) return;
         let cancelled = false;
-        outlineOf(course, OfflineRequest).then((sections) => !cancelled && setOutline({ course, sections })).catch((error) => {
+        outlineOf(course).then((sections) => !cancelled && setOutline({ course, sections })).catch((error) => {
             if (!cancelled) setOutlineError({ course, message: error.message });
         });
         return () => { cancelled = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [course]);
 
     useEffect(() => {
         let cancelled = false;
-        CourseVideosRequest(`/manage?course=${course}`, { method: "GET" }).then((res) => !cancelled && setVideos({ course, data: res.data || [] }));
+        if (course) CourseVideosRequest(`/manage?course=${course}`, { method: "GET" }).then((res) => !cancelled && setVideos({ course, data: res.data || [] }));
         if (admin) CourseVideosRequest("/manage?status=pending", { method: "GET" }).then((res) => !cancelled && setQueue(res.data || []));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,7 +157,7 @@ const CourseVideos = () => {
         if (res.success) refresh();
     };
     const remove = async (video, confirmText) => {
-        if (!window.confirm(confirmText)) return;
+        if (!await confirmDialog(confirmText)) return;
         done(await CourseVideosRequest(`/${video._id}`, { method: "DELETE" }));
     };
 
@@ -184,7 +177,11 @@ const CourseVideos = () => {
                     ? t("Videos for the self-paced courses. Teachers upload them here; a video appears in its lesson only after you approve it.")
                     : t("Upload the videos for the self-paced courses' lessons. A video appears in its lesson once an admin approves it.")} />
             <Notice message={message} />
+            {!videoAccess(user).upload && <VideoLocked className="mb-4">{t("An admin has turned off video uploads for your account. Ask an admin if you need them.")}</VideoLocked>}
             {currentOutlineError && <Notice message={{ ok: false, text: currentOutlineError }} />}
+            {loaded && courses.length === 0 && (
+                <EmptyState Icon={Film} title={t("No self-paced courses yet")} text={t("Create a course in Offline → Courses first, then upload its lesson videos here.")} />
+            )}
 
             {admin && queue.length > 0 && (
                 <section className="mb-8">
@@ -212,8 +209,8 @@ const CourseVideos = () => {
                 })}
             </div>
 
-            {currentOutlineError ? null : !ready ? (
-                <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+            {currentOutlineError || (loaded && !course) ? null : !ready ? (
+                <div className="flex justify-center py-14 sm:py-24"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : (
                 <>
                     <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t("{{n}} of {{total}} lessons have a video", { n: withVideo, total })}</p>
@@ -278,7 +275,7 @@ const CourseVideos = () => {
             )}
 
             {watching && (
-                <Modal title={t(watching.title)} onClose={() => setWatching(null)} wide>
+                <Modal title={t(watching.title)} Icon={PlayCircle} onClose={() => setWatching(null)} wide>
                     <Player src={watching.src} title={watching.title} />
                 </Modal>
             )}

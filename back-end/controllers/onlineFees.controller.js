@@ -3,7 +3,7 @@ import applicationTable, { FEE_DUE } from "../models/application.model.js";
 import { financeAuditTable } from "../models/financeTransaction.model.js";
 import userTable from "../models/auth.model.js";
 import transporter from "../config/email.js";
-import { paymentMethods, PAYMENT_ACCOUNT_NAME } from "../config/plans.js";
+import { paymentMethods, paymentMethodName, PAYMENT_ACCOUNT_NAME } from "../config/plans.js";
 import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError } from "../config/waafipay.js";
 import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment } from "../utils/payments.js";
 import { inform, informAdmins } from "../utils/notify.js";
@@ -22,10 +22,10 @@ const text = (value, max = 500) => (typeof value === "string" ? value.trim().sli
 const isId = (value) => /^[a-f0-9]{24}$/i.test(String(value || ""));
 const money = (n) => `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const ENROLLED = ["approved", "completed"];
-export const FEE_METHOD_NAMES = {
-    evc: "EVC Plus", merchant: "EVC Plus Merchant", zaad: "Zaad", sahal: "Sahal", edahab: "eDahab",
-    card: "Mastercard / Visa", cash: "Cash", bank: "Bank transfer"
-};
+// Payment method names: cash and bank here, mobile money from .env (config/plans.js), so FEE_METHOD_NAMES[id] always has a name
+export const FEE_METHOD_NAMES = new Proxy({ card: "Mastercard / Visa", cash: "Cash", bank: "Bank transfer" }, {
+    get: (names, id) => (typeof id === "string" ? names[id] || paymentMethodName(id) : undefined)
+});
 const RECORD_METHODS = ["cash", "bank", "evc", "merchant", "zaad", "sahal", "edahab"];
 
 // One calendar month later ("31 Jan" → "28 Feb")
@@ -138,7 +138,12 @@ export const my_fee = async (req, res) => {
                 // Months already settled (the fee is monthly)
                 history: (application.feeHistory || []).map((h) => ({ period: h.period, status: h.status, amount: h.amount, paidAt: h.paidAt, method: h.payment?.method, payments: h.payments || [] })).reverse(),
                 paymentMethods: paymentMethods(), accountName: PAYMENT_ACCOUNT_NAME(), cardPayments: cardPaymentsEnabled(),
-                supportWhatsapp: onlineSettings().program.supportWhatsapp
+                supportWhatsapp: onlineSettings().program.supportWhatsapp,
+                // The number to pay from, filled in for the student: the one they paid from last time, else the one on
+                // their application, else the one on their account
+                phone: application.fee?.payment?.phone
+                    || [...(application.feeHistory || [])].reverse().find((h) => h.payment?.phone)?.payment.phone
+                    || application.phone || req.account.phone || ""
             }
         });
     } catch (error) {

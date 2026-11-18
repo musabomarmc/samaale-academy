@@ -9,12 +9,13 @@ import userTable from "../models/auth.model.js";
 import transporter from "../config/email.js";
 import courseVideoTable from "../models/courseVideo.model.js";
 import offlineCourseTable from "../models/offlineCourse.model.js";
-import { LESSON_DIR, COURSE_IMAGE_DIR, ONLINE_VIDEO_DIR, COURSE_VIDEO_DIR } from "../config/upload.js";
+import { LESSON_DIR, MATERIAL_DIR, COURSE_IMAGE_DIR, ONLINE_VIDEO_DIR, COURSE_VIDEO_DIR } from "../config/upload.js";
 import { planById } from "../config/plans.js";
 import { inform, informAdmins } from "./notify.js";
 import { onlineSettings, loadOnlineSettings } from "./onlineSettings.js";
 import { liveClassReminders, startLiveClassReminders } from "../controllers/onlineLive.controller.js";
 import { addMonth } from "../controllers/onlineFees.controller.js";
+import { coursePlanReminders } from "./coursePlan.js";
 
 // Work the server does on its own, every hour (each step is safe to repeat: it remembers what it already sent):
 //   · learners whose plan ends within 3 days, and whose plan has ended, are told once (in-app and email)
@@ -186,6 +187,7 @@ export const cleanUploads = async (now = new Date()) => {
     const used = new Set([
         ...await onlineLessonTable.distinct("videoFile.filename"),
         ...await onlineLessonTable.distinct("resources.file.filename"),
+        ...await offlineCourseTable.distinct("sections.lessons.resources.file.filename"),
         ...await onlineCourseTable.distinct("coverImage"),
         ...await onlineCourseTable.distinct("heroImage"),
         ...await offlineCourseTable.distinct("coverImage"),
@@ -193,7 +195,7 @@ export const cleanUploads = async (now = new Date()) => {
     ]);
     let removed = 0;
     // lesson files and videos, course pictures and self-paced course videos replaced or never saved
-    for (const dir of [LESSON_DIR, COURSE_IMAGE_DIR, ONLINE_VIDEO_DIR, COURSE_VIDEO_DIR]) {
+    for (const dir of [LESSON_DIR, MATERIAL_DIR, COURSE_IMAGE_DIR, ONLINE_VIDEO_DIR, COURSE_VIDEO_DIR]) {
         for (const name of await fs.promises.readdir(dir).catch(() => [])) {
             // only files the site uploaded itself (random names), never ones copied in by hand
             if (used.has(name) || !/^[a-f0-9-]{36}\.[a-z0-9]+$/.test(name)) continue;
@@ -208,7 +210,7 @@ export const cleanUploads = async (now = new Date()) => {
 };
 
 export const runOnlineJobs = async (now = new Date()) => {
-    const steps = { planReminders, monthlyReport, monthlyFees, feeReminders, cleanUploads, liveClassReminders };
+    const steps = { planReminders, monthlyReport, monthlyFees, feeReminders, cleanUploads, liveClassReminders, coursePlanReminders };
     const result = {};
     for (const [name, step] of Object.entries(steps)) {
         try {

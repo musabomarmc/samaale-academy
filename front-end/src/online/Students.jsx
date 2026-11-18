@@ -5,6 +5,7 @@ import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, GROUPS, inputClass, rateTone } from "./onlineKit.jsx";
+import CourseBackLink from "./components/CourseBackLink.jsx";
 import { useT } from "../i18n/online.js";
 
 // Online → Students: every enrolled (or applying) student, in groups
@@ -44,6 +45,7 @@ const Students = () => {
 
     return (
         <Page>
+            <CourseBackLink />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">{t("Online program")}</p>
@@ -81,7 +83,7 @@ const Students = () => {
             </div>
 
             {!result ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !result.data?.length ? (
                 <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
                     <EmptyState Icon={Users} title={t("No students here")} text={query ? t("Try another group or search.") : t("Students appear here once they apply for an online course.")} />

@@ -43,10 +43,11 @@ export const finance_report = async (req, res) => {
     const range = dateRange(req.query);
     if (!range) return res.status(400).json({ success: false, message: "Choose a valid date range" });
     try {
-        const [manual, plans, purchases, fees, salaries, feeOwed, balance] = await Promise.all([
+        // A refunded payment stays income on the day it was paid; the refund is an expense on the day it was given back
+        const [manual, plans, purchases, fees, salaries, feeOwed, balance, refundedPlans, refundedPurchases] = await Promise.all([
             financeTransactionTable.find({ ...inRange("occurredAt", range) }).sort({ occurredAt: -1 }).lean(),
-            subscriptionTable.find({ status: "active", plan: { $ne: "trial" }, ...inRange("review.reviewedAt", range) }).populate("user", "fullName firstName lastName email student.studentId").lean(),
-            purchaseTable.find({ status: "active", ...inRange("review.reviewedAt", range) }).populate("user", "fullName firstName lastName email student.studentId").lean(),
+            subscriptionTable.find({ status: { $in: ["active", "refunded"] }, plan: { $ne: "trial" }, ...inRange("review.reviewedAt", range) }).populate("user", "fullName firstName lastName email student.studentId").lean(),
+            purchaseTable.find({ status: { $in: ["active", "refunded"] }, ...inRange("review.reviewedAt", range) }).populate("user", "fullName firstName lastName email student.studentId").lean(),
             applicationTable.aggregate([
                 ...paidFeeRows(),
                 { $match: inRange("paidAt", range) },
@@ -59,7 +60,9 @@ export const finance_report = async (req, res) => {
             applicationTable.find({ status: { $in: ["approved", "completed"] }, "fee.status": { $in: ["unpaid", "pending"] } })
                 .populate("student", "fullName firstName lastName email student.studentId")
                 .populate("course", "title").sort({ "fee.period.end": 1 }).lean(),
-            financeBalanceTable.findOne({ key: "academy" }).lean()
+            financeBalanceTable.findOne({ key: "academy" }).lean(),
+            subscriptionTable.find({ status: "refunded", ...inRange("refund.at", range) }).populate("user", "fullName firstName").lean(),
+            purchaseTable.find({ status: "refunded", ...inRange("refund.at", range) }).populate("user", "fullName firstName").lean()
         ]);
 
         const transactions = [
@@ -67,6 +70,8 @@ export const finance_report = async (req, res) => {
             ...plans.map((x) => row({ _id: x._id, type: "income", category: "subscriptions", title: `Plan: ${x.plan}`, amount: x.payment?.amountPaid ?? x.amount, date: x.review?.reviewedAt, method: x.payment?.method, reference: x.payment?.transactionId, counterparty: x.user?.fullName || x.user?.firstName, source: "plan" })),
             ...purchases.map((x) => row({ _id: x._id, type: "income", category: "course-sale", title: `Course: ${x.course}`, amount: x.payment?.amountPaid ?? x.price, date: x.review?.reviewedAt, method: x.payment?.method, reference: x.payment?.transactionId, counterparty: x.user?.fullName || x.user?.firstName, source: "course" })),
             ...fees.map((x) => row({ _id: `${x.application}-${x.period || 1}`, type: "income", category: "tuition", title: `${x.courseTitle || "Course fee"} · month ${x.period || 1}`, amount: x.paidAmount ?? x.amount, date: x.paidAt, method: x.method, reference: String(x.application || ""), counterparty: x.student?.fullName || x.student?.firstName, source: "fee", student: x.student })),
+            ...[...refundedPlans.map((x) => ({ ...x, what: `Refund · plan: ${x.plan}` })), ...refundedPurchases.map((x) => ({ ...x, what: `Refund · course: ${x.course}` }))]
+                .map((x) => row({ _id: `refund-${x._id}`, type: "expense", category: "refunds", title: x.what, amount: x.refund?.amount || 0, date: x.refund?.at, method: x.refund?.method, reference: x.refund?.reason, counterparty: x.user?.fullName || x.user?.firstName, source: "refund" })),
             ...salaries.map((x) => row({ _id: x._id, type: "expense", category: "salary", title: `Salary · ${x.month}`, amount: x.amount, date: x.paidAt, method: x.method, reference: x.reference, counterparty: x.teacher?.fullName || x.teacher?.firstName, source: "payroll" }))
         ].filter((x) => x.date).sort((a, b) => new Date(b.date) - new Date(a.date));
 

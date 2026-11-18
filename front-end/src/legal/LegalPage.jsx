@@ -121,7 +121,7 @@ const LegalPage = ({ slug }) => {
     );
 
     return (
-        <div className="relative isolate min-h-screen print:bg-white">
+        <div className="relative isolate min-h-dvh print:bg-white">
             <BrandBackdrop />
 
             {/* Reading progress */}
@@ -134,7 +134,7 @@ const LegalPage = ({ slug }) => {
                 <ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">{t("Back")}</span>
             </button>
 
-            <main className={`relative z-10 px-4 sm:px-6 pb-20 ${BELOW_LOGO} print:p-0`}>
+            <main className={`relative z-10 px-4 sm:px-6 pb-12 sm:pb-20 ${BELOW_LOGO} print:p-0`}>
                 <div className="mx-auto max-w-6xl">
                     {/* Switch between the two documents */}
                     <div className="flex justify-center print:hidden">
@@ -152,13 +152,13 @@ const LegalPage = ({ slug }) => {
                     </div>
 
                     {error ? (
-                        <div className="mx-auto mt-8 max-w-md rounded-3xl bg-white/95 p-8 text-center shadow-xl ring-1 ring-black/5">
+                        <div className="mx-auto mt-8 max-w-md rounded-3xl bg-white/95 p-5 sm:p-8 text-center shadow-xl ring-1 ring-black/5">
                             <p className="text-gray-700">{t(error)}</p>
                             <button type="button" onClick={() => { setError(""); setAttempt((n) => n + 1); }}
                                 className="mt-4 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">{t("Try again")}</button>
                         </div>
                     ) : !doc ? (
-                        <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>
+                        <div className="flex justify-center py-14 sm:py-24"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>
                     ) : (
                         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[17rem_1fr] lg:gap-8">
                             {/* Contents and search */}
@@ -205,7 +205,7 @@ const LegalPage = ({ slug }) => {
                                 )}
                                 <LegalSections items={items} />
 
-                                <div className="mt-12 flex flex-col gap-4 rounded-2xl bg-gradient-to-br from-blue-50 to-emerald-50 p-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
+                                <div className="mt-8 sm:mt-12 flex flex-col gap-4 rounded-2xl bg-gradient-to-br from-blue-50 to-emerald-50 p-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
                                     <div>
                                         <p className="font-bold text-gray-900">{t("Questions about this page?")}</p>
                                         <p className="text-sm text-gray-600">{rich(t("Email <mail>{{email}}</mail> or use our contact page.", { email: SITE.email }), { mail: (x) => <a href={`mailto:${SITE.email}`} className="font-medium text-blue-700 underline">{x}</a> })}</p>

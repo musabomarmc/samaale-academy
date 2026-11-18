@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, CalendarCheck, GraduationCap, Loader2, Presentation, Search, Star, UserPlus, Users, Wallet } from "lucide-react";
+import { CalendarCheck, Clapperboard, GraduationCap, Loader2, Presentation, Search, Star, UserPlus, Users, Wallet } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
-import { Badge, FormField, inputClass, rateTone } from "./onlineKit.jsx";
-import { Modal, Notice, PAY_STATUS, PageHeading, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
+import { Badge, inputClass, rateTone } from "./onlineKit.jsx";
+import { Notice, PAY_STATUS, PageHeading, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT } from "../i18n/online.js";
+import AddTeacherForm from "./AddTeacherForm.jsx";
+import { payTerm } from "./components/CoursePay.jsx";
 
 const Metric = ({ Icon, label, value, tone = "text-gray-900 dark:text-white" }) => (
     <span className="flex flex-col items-center rounded-xl bg-gray-50 px-2 py-2.5 text-center dark:bg-gray-800/60">
@@ -16,7 +18,7 @@ const Metric = ({ Icon, label, value, tone = "text-gray-900 dark:text-white" }) 
     </span>
 );
 
-const EMPTY_FORM = { fullName: "", email: "", phone: "", specialization: "", salary: "", courses: [] };
+const EMPTY_FORM = { fullName: "", email: "", phone: "", specialization: "", salary: "", courses: [], pay: {} };
 
 // Online → Teachers (admins): every online teacher with their courses, performance and this month's salary
 const Teachers = () => {
@@ -29,7 +31,6 @@ const Teachers = () => {
     const [adding, setAdding] = useState(null);
     const [courses, setCourses] = useState([]);
     const [message, setMessage] = useState(null);
-    const [busy, setBusy] = useState(false);
     const query = new URLSearchParams(Object.entries({ q, status }).filter(([, v]) => v)).toString();
 
     useEffect(() => {
@@ -42,6 +43,7 @@ const Teachers = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [query]);
 
+    const closeAdd = useCallback(() => setAdding(null), []);
     const openAdd = async () => {
         setAdding(EMPTY_FORM);
         if (!courses.length) {
@@ -50,16 +52,16 @@ const Teachers = () => {
         }
     };
 
-    const create = async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        const res = await OnlineRequest("/teachers", { body: { ...adding, salary: Number(adding.salary || 0) } });
-        setBusy(false);
-        setMessage({ ok: res.success, text: res.message });
+    // Errors are shown inside the dialog (AddTeacherForm); success opens the new teacher's page
+    const create = async () => {
+        const { pay, ...details } = adding;
+        const res = await OnlineRequest("/teachers", { body: { ...details, salary: Number(adding.salary || 0), courses: adding.courses.map((id) => payTerm(id, pay[id])) } });
         if (res.success) {
+            setMessage({ ok: true, text: res.message });
             setAdding(null);
             navigate(`/online/teachers/${res.data._id}`);
         }
+        return res;
     };
 
     const list = result?.data || [];
@@ -67,7 +69,7 @@ const Teachers = () => {
     const totals = {
         teachers: active.length,
         courses: new Set(list.flatMap((item) => item.performance?.courses.map((c) => c._id) || [])).size,
-        payroll: active.reduce((n, teacher) => n + (teacher.teacher?.salary || 0), 0),
+        payroll: active.reduce((n, teacher) => n + (teacher.pay?.total ?? teacher.teacher?.salary ?? 0), 0),
         rated: list.filter((item) => item.performance?.rating)
     };
     const avgRating = totals.rated.length ? totals.rated.reduce((n, item) => n + item.performance.rating.average, 0) / totals.rated.length : null;
@@ -77,6 +79,7 @@ const Teachers = () => {
             <PageHeading title={t("Online teachers")} text={t("Teachers of the live online courses, the courses they teach, how their classes are going and their monthly salary.")}>
                 <Link to="/online/accountability" className={secondaryButton}><CalendarCheck className="h-4 w-4" /> {t("Accountability")}</Link>
                 <Link to="/online/payments" className={secondaryButton}><Wallet className="h-4 w-4" /> {t("Salaries")}</Link>
+                <Link to="/admin/teacher-videos" className={secondaryButton}><Clapperboard className="h-4 w-4" /> {t("Teacher videos")}</Link>
                 <button type="button" onClick={openAdd} className={primaryButton}><UserPlus className="h-4 w-4" /> {t("Add teacher")}</button>
             </PageHeading>
 
@@ -121,7 +124,7 @@ const Teachers = () => {
             </div>
 
             {!result ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : !list.length ? (
                 <div className="rounded-2xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                     <EmptyState Icon={Presentation} title={t("No teachers found")} text={query ? t("Try another search.") : t("Add a teacher or approve an instructor application.")}
@@ -165,7 +168,7 @@ const Teachers = () => {
                                     <div className="min-h-5 flex-1" />
                                     <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4 text-sm dark:border-gray-800">
                                         <span className="text-gray-500 dark:text-gray-400">
-                                            <span className="font-bold text-gray-900 dark:text-white">{money(item.teacher?.salary)}</span> {t("/ month")}</span>
+                                            <span className="font-bold text-gray-900 dark:text-white">{money(item.pay?.total ?? item.teacher?.salary)}</span> {t("this month")}</span>
                                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300" title={t("Salary for {{v0}}", { v0: monthLabel(result.month) })}>
                                             <span className={`h-2 w-2 rounded-full ${pay.dot}`} /> {monthLabel(result.month, "short")}: {pay.label}
                                         </span>
@@ -178,37 +181,7 @@ const Teachers = () => {
             )}
 
             {adding && (
-                <Modal title={t("Add a teacher")} onClose={() => setAdding(null)}>
-                    <form onSubmit={create} className="space-y-4">
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                            <BookOpen className="mr-1 inline h-4 w-4" /> {t("An active teacher account is created and a temporary password is emailed to the teacher.")}</p>
-                        <FormField label={t("Full name")}><input required value={adding.fullName} onChange={(e) => setAdding({ ...adding, fullName: e.target.value })} className={inputClass} autoFocus /></FormField>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <FormField label={t("Email")}><input required type="email" value={adding.email} onChange={(e) => setAdding({ ...adding, email: e.target.value })} className={inputClass} /></FormField>
-                            <FormField label={t("Phone (optional)")}><input value={adding.phone} onChange={(e) => setAdding({ ...adding, phone: e.target.value })} placeholder="+252 61…" className={inputClass} /></FormField>
-                            <FormField label={t("Subject / specialization")}><input value={adding.specialization} onChange={(e) => setAdding({ ...adding, specialization: e.target.value })} placeholder={t("e.g. Web development")} className={inputClass} /></FormField>
-                            <FormField label={t("Monthly salary (USD)")}><input type="number" min="0" step="1" value={adding.salary} onChange={(e) => setAdding({ ...adding, salary: e.target.value })} placeholder="0" className={inputClass} /></FormField>
-                        </div>
-                        {courses.length > 0 && (
-                            <fieldset>
-                                <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">{t("Assign to courses")}</legend>
-                                <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-gray-200 p-2 dark:border-gray-700">
-                                    {courses.map((c) => (
-                                        <label key={c._id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-gray-800 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800">
-                                            <input type="checkbox" checked={adding.courses.includes(c._id)} className="h-4 w-4 rounded accent-blue-600"
-                                                onChange={(e) => setAdding({ ...adding, courses: e.target.checked ? [...adding.courses, c._id] : adding.courses.filter((id) => id !== c._id) })} />
-                                            {c.title}
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                        )}
-                        <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setAdding(null)} className={secondaryButton}>{t("Cancel")}</button>
-                            <button type="submit" disabled={busy} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("Create account")}</button>
-                        </div>
-                    </form>
-                </Modal>
+                <AddTeacherForm value={adding} onChange={setAdding} courses={courses} onSubmit={create} onClose={closeAdd} />
             )}
         </Page>
     );

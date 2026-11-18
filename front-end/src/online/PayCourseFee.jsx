@@ -14,6 +14,8 @@ import { whatsappLink } from "../config/site.js";
 import { useT, quiet } from "../i18n/online.js";
 
 const somaliToday = () => new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+// The time now in Somalia, "HH:MM:SS" (for the payment time field)
+const somaliNow = () => new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(11, 19);
 
 const CopyButton = ({ text }) => {
     const t = useT();
@@ -38,7 +40,7 @@ const PayCourseFee = () => {
     const [data, setData] = useState(null);
     const [loadError, setLoadError] = useState("");
     const [method, setMethod] = useState("");
-    const [form, setForm] = useState({ phone: user?.phone || "", sms: "", amount: "", date: "", time: "", reference: "" });
+    const [form, setForm] = useState({ phone: "", sms: "", amount: "", date: "", time: "", reference: "" });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
@@ -47,7 +49,12 @@ const PayCourseFee = () => {
         let cancelled = false;
         OnlineRequest(`/fees/${applicationId}`, { method: "GET" }).then((res) => {
             if (cancelled) return;
-            if (res.success) setData(res.data);
+            if (res.success) {
+                setData(res.data);
+                // Most students pay the full amount just before filling this in: start from that (a pasted SMS overwrites it)
+                const due = res.data.fee?.remaining ?? res.data.fee?.amount;
+                setForm((f) => ({ ...f, phone: f.phone || res.data.phone || user?.phone || "", amount: f.amount || (due > 0 ? String(due) : ""), date: f.date || somaliToday(), time: f.time || somaliNow() }));
+            }
             else setLoadError(res.message);
         });
         return () => { cancelled = true; };
@@ -198,7 +205,7 @@ const PayCourseFee = () => {
                                 {chosen && (chosen.number ? (
                                     <dl className="mt-4 space-y-2 rounded-xl bg-gray-50 p-4 text-sm dark:bg-gray-800/60">
                                         <div className="flex items-center justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">{t("Send to ({{name}})", { name: chosen.name })}</dt><dd className="flex items-center gap-1 font-mono font-semibold text-gray-900 dark:text-white">{chosen.number} <CopyButton text={chosen.number} /></dd></div>
-                                        <div className="flex items-center justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">{t("Account name")}</dt><dd className="font-semibold text-gray-900 dark:text-white">{data.accountName}</dd></div>
+                                        <div className="flex items-center justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">{t("Account name")}</dt><dd className="font-semibold text-gray-900 dark:text-white">{chosen.accountName || data.accountName}</dd></div>
                                         <div className="flex items-center justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">{t("Amount")}</dt><dd className="font-semibold text-gray-900 dark:text-white">{money(payAmount)}</dd></div>
                                     </dl>
                                 ) : (
@@ -234,7 +241,7 @@ const PayCourseFee = () => {
                                         <FormField label={t("Date")}><input type="date" max={somaliToday()} value={form.date} onChange={(e) => set({ date: e.target.value })} className={inputClass} /></FormField>
                                         <FormField label={t("Time")}><input type="time" step="1" value={form.time} onChange={(e) => set({ time: e.target.value })} className={inputClass} /></FormField>
                                     </div>
-                                    <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">{t("Use the date and time shown after \"Tar:\" in your SMS (Somalia time).")}</p>
+                                    <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">{t("Filled in with the amount due and the time now. If you paid earlier, use the date and time shown after \"Tar:\" in your SMS (Somalia time).")}</p>
                                     <FormField label={t("Reference or transaction ID")}><input value={form.reference} onChange={(e) => set({ reference: e.target.value.toUpperCase() })} placeholder={t("Only if your message has one")} autoComplete="off" className={inputClass} /></FormField>
                                 </div>
                             )}

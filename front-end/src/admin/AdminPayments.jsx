@@ -45,7 +45,7 @@ const PaymentRow = ({ payment, onReview }) => {
                         <dt className="text-xs text-gray-500 dark:text-gray-400">{t("Amount sent")}</dt>
                         <dd className={`font-semibold ${payment.payment?.amountPaid < amount ? "text-red-600" : "text-gray-900 dark:text-white"}`}>{payment.payment?.amountPaid != null ? formatPrice(payment.payment.amountPaid) : "—"}</dd>
                     </div>
-                    <div><dt className="text-xs text-gray-500 dark:text-gray-400">{t("{{method}} from", { method: METHOD_NAMES[payment.payment?.method] || t("Method") })}</dt><dd className="font-mono text-gray-900 dark:text-white">{payment.payment?.phone ? `+252 ${payment.payment.phone}` : "—"}</dd></div>
+                    <div><dt className="text-xs text-gray-500 dark:text-gray-400">{t("{{method}} from", { method: payment.methodName || METHOD_NAMES[payment.payment?.method] || t("Method") })}</dt><dd className="font-mono text-gray-900 dark:text-white">{payment.payment?.phone ? `+252 ${payment.payment.phone}` : "—"}</dd></div>
                     <div><dt className="text-xs text-gray-500 dark:text-gray-400">{t("Paid at (Somalia time)")}</dt><dd className="text-gray-900 dark:text-white">{payment.payment?.paidAt ? formatSomaliTime(payment.payment.paidAt) : "—"}</dd></div>
                 </dl>
                 {payment.payment?.transactionId && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{t("Reference:")} <span className="font-mono font-semibold text-gray-800 dark:text-gray-200">{payment.payment.transactionId}</span></p>}
@@ -133,7 +133,7 @@ const AdminPayments = () => {
 
             <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
                 {!current ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
+                    <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
                 ) : !current.success ? (
                     <p className="p-6 text-sm text-red-600">{current.message}</p>
                 ) : current.data.length === 0 ? (

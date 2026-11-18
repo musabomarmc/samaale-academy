@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, EmptyState, InfoRow } from "../components/DashboardKit.jsx";
 import { Badge, FEE_STATUS, FormField, GROUPS, dateLabel, inputClass, rateTone } from "./onlineKit.jsx";
 import { useT } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 const ATTENDANCE_TONES = {
     present: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
@@ -61,8 +62,8 @@ const StudentProfile = () => {
         e.preventDefault();
         if (await act(OnlineRequest(`/students/${id}`, { method: "PATCH", body: editing }))) setEditing(null);
     };
-    const setStatus = (status) => {
-        if (status === "suspended" && !window.confirm(t("Suspend {{fullName}}? They will be signed out and cannot sign in until reactivated.", { fullName: student.fullName }))) return;
+    const setStatus = async (status) => {
+        if (status === "suspended" && !await confirmDialog(t("Suspend {{fullName}}? They will be signed out and cannot sign in until reactivated.", { fullName: student.fullName }))) return;
         act(OnlineRequest(`/students/${id}/status`, { method: "PATCH", body: { status } }));
     };
     const remove = (e) => {
@@ -70,7 +71,7 @@ const StudentProfile = () => {
         if (note === null) return;
         act(OnlineRequest(`/enrollments/${e._id}/remove`, { body: { note } }));
     };
-    const complete = (e) => window.confirm(t("Mark {{title}} as completed for {{fullName}}?", { title: e.course.title, fullName: student.fullName })) && act(OnlineRequest(`/enrollments/${e._id}/complete`, { body: {} }));
+    const complete = async (e) => await confirmDialog(t("Mark {{title}} as completed for {{fullName}}?", { title: e.course.title, fullName: student.fullName })) && act(OnlineRequest(`/enrollments/${e._id}/complete`, { body: {} }));
     const move = async (e, courseId) => {
         if (!courseId) return;
         if (await act(OnlineRequest(`/enrollments/${e._id}/move`, { body: { courseId } }))) setMoving(null);

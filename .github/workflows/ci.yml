@@ -1,0 +1,55 @@
+# Runs on every push and pull request: back-end tests against a real MongoDB, website lint + build,
+# translation checks and a dependency audit of the packages used in production.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            front-end/package-lock.json
+
+      - name: Install back-end packages
+        run: npm ci
+      - name: Install website packages
+        run: npm ci --prefix front-end
+
+      - name: Back-end tests
+        run: npm test
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+
+      - name: Lint the website
+        run: npm run lint --prefix front-end
+      - name: Build the website
+        run: npm run build --prefix front-end
+      - name: Somali translations
+        run: |
+          cd front-end
+          node scripts/check-somali.mjs | tee somali.txt
+          if grep -q "^Missing Somali" somali.txt; then echo "::warning::Some texts have no Somali translation yet"; fi
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high

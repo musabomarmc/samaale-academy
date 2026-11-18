@@ -6,12 +6,13 @@ import { Page, Panel } from "../components/DashboardKit.jsx";
 import LegalSections from "../components/legal/LegalSections.jsx";
 import { LEGAL_PAGES, formatDate } from "../components/legal/legal.js";
 import { useT, rich } from "../i18n/online.js";
+import { inputClass } from "../online/onlineKit.jsx";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 const ICONS = { terms: FileText, privacy: ShieldCheck };
 const draftOf = (doc) => ({ title: doc.title, intro: doc.intro || "", sections: doc.sections.map((s) => ({ ...s })) });
 const sameDraft = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const inputClass = "w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
 
 // Admin → Legal pages: edit the Terms of Use and Privacy Policy and publish a new version
 const LegalEditor = () => {
@@ -47,9 +48,9 @@ const LegalEditor = () => {
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
 
-    const switchTo = (next) => {
+    const switchTo = async (next) => {
         if (next === slug) return;
-        if (dirty && !window.confirm(t("You have changes that are not published. Discard them?"))) return;
+        if (dirty && !await confirmDialog(t("You have changes that are not published. Discard them?"))) return;
         setDoc(null);
         setDraft(null);
         setPreview(false);
@@ -64,8 +65,8 @@ const LegalEditor = () => {
         [sections[index], sections[index + step]] = [sections[index + step], sections[index]];
         return { ...d, sections };
     });
-    const remove = (index) => {
-        if (!window.confirm(t("Remove section {{v0}}, \"{{v1}}\"?", { v0: index + 1, v1: draft.sections[index].heading || "untitled" }))) return;
+    const remove = async (index) => {
+        if (!await confirmDialog(t("Remove section {{v0}}, \"{{v1}}\"?", { v0: index + 1, v1: draft.sections[index].heading || "untitled" }))) return;
         setDraft((d) => ({ ...d, sections: d.sections.filter((_, i) => i !== index) }));
     };
     const add = () => setDraft((d) => ({ ...d, sections: [...d.sections, { heading: "", body: "" }] }));
@@ -106,7 +107,7 @@ const LegalEditor = () => {
             )}
 
             {!draft ? (
-                <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : (
                 <>
                     {/* Status and actions */}

@@ -88,7 +88,7 @@ const Notifications = () => {
                 )}
 
                 {!list ? (
-                    <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                    <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
                 ) : !shown.length ? (
                     <div className="rounded-3xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
                         <EmptyState Icon={BellOff} title={filter === "all" ? t("No notifications yet") : t("Nothing here")} text={t("Updates about your courses, classes and payments appear here.")} />

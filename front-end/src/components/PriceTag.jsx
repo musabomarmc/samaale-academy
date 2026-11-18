@@ -1,8 +1,8 @@
 // A price shown large: a small "$", big gradient digits, small cents, and an optional caption ("/ month", "one-time payment").
 //   <PriceTag amount={5} caption={t("one-time payment")} />      size: "xl" | "lg" | "md"
 const SIZES = {
-    xl: { digits: "text-6xl", sign: "text-2xl mt-1.5", cents: "text-2xl mt-1.5", caption: "text-sm" },
-    lg: { digits: "text-5xl", sign: "text-xl mt-1", cents: "text-xl mt-1", caption: "text-sm" },
+    xl: { digits: "text-4xl sm:text-6xl", sign: "text-2xl mt-1.5", cents: "text-2xl mt-1.5", caption: "text-sm" },
+    lg: { digits: "text-4xl sm:text-5xl", sign: "text-xl mt-1", cents: "text-xl mt-1", caption: "text-sm" },
     md: { digits: "text-4xl", sign: "text-lg mt-0.5", cents: "text-lg mt-0.5", caption: "text-xs" }
 };
 const TONES = {

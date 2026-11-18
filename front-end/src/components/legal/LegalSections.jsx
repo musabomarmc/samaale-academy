@@ -35,7 +35,7 @@ const LegalSections = ({ items, translate = true }) => {
     const t = useT();
     const say = (text) => (translate ? text.split("\n").map((line) => (line.trim() ? t(line) : line)).join("\n") : text);
     return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-10">
         {items.map(({ section, index }) => {
             const id = sectionId(section.heading, index);
             return (

@@ -5,7 +5,9 @@ import { Page, Panel, EmptyState } from "../components/DashboardKit.jsx";
 import CourseImageField from "../components/CourseImageField.jsx";
 import { LessonAdBreak } from "../components/ads/ads.jsx";
 import { useT, verbatim } from "../i18n/online.js";
+import { inputClass } from "../online/onlineKit.jsx";
 import { formatDate } from "../utils/format.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 const PLACEMENTS = [
     { id: "lesson", label: "Before a lesson video", hint: "Free-trial learners see it before a video, and can close it after 5 seconds." },
@@ -21,7 +23,6 @@ const STATUS_STYLE = {
 };
 const STATUS_LABEL = { running: "Running", paused: "Paused", scheduled: "Scheduled", ended: "Ended" };
 
-const inputClass = "w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
 const buttonClass = "inline-flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50";
 
 const EMPTY = { title: "", text: "", advertiser: "", cta: "", link: "", image: "", placements: ["lesson"], active: true, startsAt: "", endsAt: "" };
@@ -139,7 +140,7 @@ const Ads = () => {
         load();
     };
     const remove = async (ad) => {
-        if (!window.confirm(t("Delete the ad \"{{title}}\"? This cannot be undone.", { title: ad.title }))) return;
+        if (!await confirmDialog(t("Delete the ad \"{{title}}\"? This cannot be undone.", { title: ad.title }))) return;
         const res = await AdminRequest(`/ads/${ad.id}`, { method: "DELETE" });
         if (res.success) setMessage({ type: "success", text: res.message });
         else fail(res);
@@ -170,7 +171,7 @@ const Ads = () => {
                 </Panel>
             ) : !ads ? (
                 loadError ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{t(loadError)}</p>
-                    : <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
+                    : <div className="flex justify-center py-12 sm:py-20"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>
             ) : (
                 <>
                     <div className="grid gap-4 sm:grid-cols-3">

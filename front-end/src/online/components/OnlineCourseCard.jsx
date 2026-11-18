@@ -1,10 +1,11 @@
 import { createElement } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CalendarDays, Clock, Hourglass, Languages, Repeat, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Hourglass, Repeat, Users } from "lucide-react";
 import Avatar from "../../components/Avatar.jsx";
 import PriceTag from "../../components/PriceTag.jsx";
 import { iconFor, toneFor } from "../../components/techIcons.js";
 import { useT, quiet, formatDate } from "../../i18n/online.js";
+import { durationLabel } from "../onlineKit.jsx";
 
 // The picture at the top of an Online course card: the teacher's cover image (darkened at the edges so the badges
 // stay readable on any photo) or, when there is none, a generated tech cover in the roadmap's style.
@@ -64,7 +65,6 @@ const Chip = ({ Icon, children, wide }) => (
     </span>
 );
 
-const LANGUAGE = { so: "Somali", en: "English", both: "Somali and English" };
 
 // An Online course on Available courses: the whole card opens the course page
 const OnlineCourseCard = ({ course }) => {
@@ -100,8 +100,7 @@ const OnlineCourseCard = ({ course }) => {
                     {s.startDate && <Chip Icon={CalendarDays} wide>{t("Starts {{date}}", { date: formatDate(s.startDate, { day: true, month: "short", year: true }) })}</Chip>}
                     {s.days?.length > 0 && <Chip Icon={Repeat}>{s.days.map((d) => t(d)).join(" · ")}</Chip>}
                     {s.time && <Chip Icon={Clock}>{s.time}</Chip>}
-                    <Chip Icon={Hourglass}>{course.durationWeeks === 1 ? t("1 week") : t("{{n}} weeks", { n: course.durationWeeks })}</Chip>
-                    {course.language && <Chip Icon={Languages}>{t(LANGUAGE[course.language] || "Somali")}</Chip>}
+                    <Chip Icon={Hourglass}>{durationLabel(course)}</Chip>
                     {!few && course.seatsLeft !== null && course.seatsLeft !== undefined && <Chip Icon={Users}>{t("{{n}} places left", { n: course.seatsLeft })}</Chip>}
                 </div>
 

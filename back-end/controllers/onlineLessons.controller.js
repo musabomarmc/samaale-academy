@@ -1,4 +1,4 @@
-import { liveClassesForStudent } from "./onlineLive.controller.js";
+import { liveForLessons, removeLessonLive } from "./onlineLive.controller.js";
 import fs from "fs";
 import path from "path";
 import onlineCourseTable from "../models/onlineCourse.model.js";
@@ -8,9 +8,12 @@ import lessonProgressTable from "../models/lessonProgress.model.js";
 import transporter from "../config/email.js";
 import { inform } from "../utils/notify.js";
 import { onlineSettings } from "../utils/onlineSettings.js";
-import { LESSON_DIR, ONLINE_VIDEO_DIR, VIDEO_RE } from "../config/upload.js";
+import { LESSON_DIR, MATERIAL_DIR, MATERIAL_RE, MATERIAL_TYPES, ONLINE_VIDEO_DIR, VIDEO_RE, mayUploadSoftware } from "../config/upload.js";
+import { readResources, sendMaterial } from "../utils/lessonMaterials.js";
 import { feeDue, shapeFee } from "./onlineFees.controller.js";
 import { serverError } from "../utils/http.js";
+import { parseVideoLink, VIDEO_LINK_HELP } from "../utils/videoLink.js";
+import { videoAccessOf, linkKey, NO_UPLOAD, NO_LINK } from "../utils/videoAccess.js";
 
 // The first time a lesson becomes visible, tell the course's students (Settings → new lesson alerts)
 const announce = async (lesson) => {
@@ -42,25 +45,19 @@ const TEACHER_FIELDS = "fullName firstName lastName avatar teacher.specializatio
 
 // ---------- uploaded lesson files ----------
 
-const FILE_RE = /^[a-f0-9-]{36}.(pdf|docx?|pptx?|xlsx?|mp4|webm)$/;
-const CONTENT_TYPES = {
-    ".pdf": "application/pdf", ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".ppt": "application/vnd.ms-powerpoint", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ".mp4": "video/mp4", ".webm": "video/webm"
-};
-const isVideoFile = (name) => /.(mp4|webm)$/.test(name);
+const isVideoFile = (name) => /\.(mp4|webm)$/.test(name);
+const FILE_RE = { test: (name) => VIDEO_RE.test(name) || MATERIAL_RE.test(name) };
+const CONTENT_TYPES = { ".mp4": "video/mp4", ".webm": "video/webm", ...Object.fromEntries(Object.entries(MATERIAL_TYPES).map(([ext, t]) => [ext, t.mime])) };
+// Opened in the browser; everything else downloads with its original name
+const INLINE = [".pdf", ".mp4", ".webm", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp3"];
+
+// The folder that holds an uploaded material: private storage, or the old folder inside the project
+const materialDir = (filename) => (fs.existsSync(path.join(MATERIAL_DIR, filename)) ? MATERIAL_DIR : fs.existsSync(path.join(LESSON_DIR, filename)) ? LESSON_DIR : null);
+
 const privateVideoFile = (file) => {
     if (!file?.filename) return file;
     const value = typeof file.toObject === "function" ? file.toObject() : file;
     return { ...value, url: `/api/online/files/${file.filename}` };
-};
-
-// A material the teacher uploaded earlier (POST /lessons/upload), as the form sends it back; null if it is not a real upload
-const readFile = (value) => {
-    const filename = String(value?.filename || "");
-    if (!FILE_RE.test(filename) || isVideoFile(filename) || !fs.existsSync(path.join(LESSON_DIR, filename))) return null;
-    return { filename, originalName: text(value.originalName, 200) || filename, mimeType: CONTENT_TYPES[path.extname(filename)], size: Number(value.size) || 0 };
 };
 
 // The lesson video the teacher uploaded (POST /lessons/upload-video), stored in private video storage.
@@ -80,6 +77,7 @@ const filesOf = (lesson) => [lesson?.videoFile?.filename, ...(lesson?.resources 
 const unlinkFiles = (names) => {
     for (const name of names) {
         fs.promises.unlink(path.join(LESSON_DIR, name)).catch(() => {});
+        fs.promises.unlink(path.join(MATERIAL_DIR, name)).catch(() => {});
         if (isVideoFile(name)) fs.promises.unlink(path.join(ONLINE_VIDEO_DIR, name)).catch(() => {});
     }
 };
@@ -107,33 +105,36 @@ const enrollmentIn = (studentId, courseId) =>
     isId(courseId) ? applicationTable.findOne({ course: courseId, student: studentId, status: { $in: ENROLLED } }) : null;
 
 // Checks and cleans the lesson form. Returns { values } or { error }.
-// Videos are uploaded, never linked. A lesson saved earlier with a YouTube / Vimeo link keeps it (keepVideoLink)
-// until the teacher uploads a video or removes the link.
-const readLessonForm = (body, existing = null) => {
+// A lesson's video: an upload, a link (YouTube, Vimeo, Google Drive, direct MP4 / WebM), or both — the upload plays first.
+// Older forms send keepVideoLink to keep the saved link unchanged.
+const readLessonForm = (body, existing = null, access = { upload: true, link: true }) => {
     const title = text(body.title, 120);
     if (title.length < 3) return { error: "Give the lesson a title (at least 3 characters)" };
     const videoFile = body.videoFile ? readVideo(body.videoFile) : null;
     if (body.videoFile && !videoFile) return { error: "The uploaded video was not found. Please upload it again." };
-    const keepLink = !videoFile && body.keepVideoLink === true && existing?.video?.id;
-    const video = keepLink ? { provider: existing.video.provider, id: existing.video.id, ...(existing.video.hash && { hash: existing.video.hash }) } : null;
-    const videoUrl = keepLink ? existing.videoUrl : "";
-
-    const resources = [];
-    for (const r of Array.isArray(body.resources) ? body.resources : []) {
-        const label = text(r?.label, 80), url = text(r?.url, 500);
-        if (r?.file) {
-            const file = readFile(r.file);
-            if (!file) return { error: "An uploaded material was not found. Please upload it again." };
-            resources.push({ label: label || file.originalName.slice(0, 80), file });
-            continue;
-        }
-        if (!label && !url) continue;
-        if (!label || !isWebLink(url)) return { error: "Every material needs a name and a link starting with https://" };
-        resources.push({ label, url });
+    let video = null;
+    let videoUrl = "";
+    if (typeof body.videoLink === "string") {
+        videoUrl = text(body.videoLink, 500);
+        video = parseVideoLink(videoUrl);
+        if (videoUrl && !video) return { error: VIDEO_LINK_HELP };
+    } else if (body.keepVideoLink === true && existing?.video?.id) {
+        video = { provider: existing.video.provider, id: existing.video.id, ...(existing.video.hash && { hash: existing.video.hash }) };
+        videoUrl = existing.videoUrl;
     }
+
+    // a teacher whose upload or link was turned off keeps what the lesson already has, but cannot add a new one
+    if (!access.upload && videoFile && videoFile.filename !== existing?.videoFile?.filename) return { error: NO_UPLOAD };
+    if (!access.link && video && linkKey(video) !== linkKey(existing?.video)) return { error: NO_LINK };
+
+    const read = readResources(body.resources, {
+        kept: new Set((existing?.resources || []).map((r) => r.file?.filename).filter(Boolean)), software: access.software,
+        videoLinks: access.link !== false, keptUrls: new Set((existing?.resources || []).map((r) => r.url).filter(Boolean))
+    });
+    if (read.error) return { error: read.error };
+    const { resources } = read;
     const durationMinutes = body.durationMinutes === "" || body.durationMinutes == null ? null : Number(body.durationMinutes);
     if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 600)) return { error: "Lesson duration must be 1 to 600 minutes" };
-    if (resources.length > 10) return { error: "A lesson can have up to 10 materials" };
 
     const quiz = [];
     for (const [i, q] of (Array.isArray(body.quiz) ? body.quiz : []).entries()) {
@@ -151,9 +152,7 @@ const readLessonForm = (body, existing = null) => {
     const dueDate = body.assignment?.dueDate ? new Date(body.assignment.dueDate) : null;
     if (dueDate && isNaN(dueDate)) return { error: "Check the assignment due date" };
     const instructions = text(body.assignment?.instructions, 3000);
-    if (!video && !videoFile && !resources.length && !text(body.description) && !quiz.length && !instructions) {
-        return { error: "Add a video, a material, a description, a quiz or an assignment" };
-    }
+    // A lesson may start with only its title: the quiz and the assignment are added afterwards, from the lesson list
 
     return {
         values: {
@@ -190,13 +189,15 @@ export const list_lessons = async (req, res) => {
             ])
         ]);
         const statOf = Object.fromEntries(stats.map((s) => [String(s._id), s]));
+        const live = await liveForLessons(lessons.map((l) => l._id));
         return res.json({
             success: true,
-            course, enrolled,
+            course, enrolled, serverNow: Date.now(),
             data: lessons.map((l) => {
                 const s = statOf[String(l._id)] || {};
                 return {
                     ...l,
+                    live: live[String(l._id)] || null,
                     videoFile: privateVideoFile(l.videoFile),
                     stats: {
                         opened: s.opened || 0, completed: s.completed || 0, submissions: s.submissions || 0, ungraded: s.ungraded || 0,
@@ -212,7 +213,7 @@ export const list_lessons = async (req, res) => {
 
 // POST /api/online/lessons  { course, ...lesson }
 export const create_lesson = async (req, res) => {
-    const { values, error } = readLessonForm(req.body);
+    const { values, error } = readLessonForm(req.body, null, { ...videoAccessOf(req.account), software: mayUploadSoftware(req.account) });
     if (error) return res.status(400).json({ success: false, message: error });
     try {
         const course = await manageableCourse(req, req.body.course);
@@ -231,7 +232,7 @@ export const update_lesson = async (req, res) => {
     try {
         const lesson = await manageableLesson(req);
         if (!lesson) return res.status(404).json({ success: false, message: "Lesson not found" });
-        const { values, error } = readLessonForm(req.body, lesson);
+        const { values, error } = readLessonForm(req.body, lesson, { ...videoAccessOf(req.account), software: mayUploadSoftware(req.account) });
         if (error) return res.status(400).json({ success: false, message: error });
         const before = filesOf(lesson);
         lesson.set({ ...values, video: values.video || { provider: undefined, id: undefined, hash: undefined } });
@@ -278,7 +279,7 @@ export const delete_lesson = async (req, res) => {
     try {
         const lesson = await manageableLesson(req);
         if (!lesson) return res.status(404).json({ success: false, message: "Lesson not found" });
-        await Promise.all([lesson.deleteOne(), lessonProgressTable.deleteMany({ lesson: lesson._id })]);
+        await Promise.all([lesson.deleteOne(), lessonProgressTable.deleteMany({ lesson: lesson._id }), removeLessonLive(lesson._id, req.account)]);
         removeLessonFiles([lesson]);
         return res.json({ success: true, message: "Lesson deleted" });
     } catch (error) {
@@ -291,7 +292,7 @@ export const upload_lesson_file = async (req, res) => {
     try {
         const course = await manageableCourse(req, req.query.course);
         if (!course) {
-            fs.promises.unlink(path.join(LESSON_DIR, req.lessonFile.filename)).catch(() => {});
+            fs.promises.unlink(path.join(MATERIAL_DIR, req.lessonFile.filename)).catch(() => {});
             return res.status(404).json({ success: false, message: "Course not found" });
         }
         return res.status(201).json({ success: true, message: "File uploaded", data: req.lessonFile });
@@ -303,6 +304,10 @@ export const upload_lesson_file = async (req, res) => {
 // POST /api/online/lessons/upload-video?course=ID  (multipart "video") — the lesson video, saved in private storage.
 // Online course videos need no approval: the video is used as soon as the lesson is saved.
 export const upload_lesson_video = async (req, res) => {
+    if (!videoAccessOf(req.account).upload) {
+        fs.promises.unlink(path.join(ONLINE_VIDEO_DIR, req.videoFile.filename)).catch(() => {});
+        return res.status(403).json({ success: false, code: "VIDEO_UPLOAD_OFF", message: NO_UPLOAD });
+    }
     try {
         const course = await manageableCourse(req, req.query.course);
         if (!course) {
@@ -332,18 +337,19 @@ export const lesson_file = async (req, res) => {
         }
         const videoPath = isVideoFile(filename) && fs.existsSync(path.join(ONLINE_VIDEO_DIR, filename))
             ? ONLINE_VIDEO_DIR
-            : LESSON_DIR;
+            : materialDir(filename) || LESSON_DIR;
         const fileExists = fs.existsSync(path.join(videoPath, filename));
         // Teachers can open a file they just uploaded, before the lesson is saved
         if (!lesson && ["admin", "teacher"].includes(req.account.role)) allowed = fileExists;
         if (!allowed) return res.status(404).json({ success: false, message: "File not found" });
 
+        if (!isVideoFile(filename)) return sendMaterial(req, res, filename, lesson?.resources.find((r) => r.file?.filename === filename)?.file.originalName);
         const ext = path.extname(filename);
         const original = lesson?.videoFile?.filename === filename ? lesson.videoFile.originalName : lesson?.resources.find((r) => r.file?.filename === filename)?.file.originalName;
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Cache-Control", "private, no-store");
-        // PDFs and videos open in the browser; Office files download with their original name
-        if (![".pdf", ".mp4", ".webm"].includes(ext)) {
+        // PDFs, pictures, audio and videos open in the browser; everything else downloads with its original name
+        if (!INLINE.includes(ext) || req.query.download === "1") {
             const name = (original || filename).replace(/[\r\n"]/g, "");
             res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`);
         }
@@ -405,7 +411,7 @@ export const grade_submission = async (req, res) => {
 export const my_classroom = async (req, res) => {
     try {
         const enrollments = await applicationTable.find({ student: req.account._id, status: { $in: ENROLLED } }, "course status feedback code fee")
-            .populate({ path: "course", select: "title slug schedule category level teachers durationWeeks", populate: { path: "teachers", select: TEACHER_FIELDS } }).lean();
+            .populate({ path: "course", select: "title slug schedule category level teachers durationWeeks", match: { "cancelled.at": null }, populate: { path: "teachers", select: TEACHER_FIELDS } }).lean();
         const ids = enrollments.filter((e) => e.course).map((e) => e.course._id);
         const [lessons, done] = await Promise.all([
             onlineLessonTable.find({ course: { $in: ids }, visible: true }, "course title order").sort({ order: 1, createdAt: 1 }).lean(),
@@ -447,6 +453,8 @@ export const classroom_course = async (req, res) => {
     try {
         const enrollment = await enrollmentIn(req.account._id, req.params.courseId);
         if (!enrollment) return res.status(404).json({ success: false, message: "You are not enrolled in this course" });
+        // A cancelled course is closed to its students
+        if (await onlineCourseTable.exists({ _id: enrollment.course, "cancelled.at": { $ne: null } })) return res.status(404).json({ success: false, message: "This course was cancelled" });
         // Paid courses: the classroom opens once the fee is paid (or waived)
         if (feeDue(enrollment)) {
             const course = await onlineCourseTable.findById(enrollment.course, "title slug").lean();
@@ -469,8 +477,12 @@ export const classroom_course = async (req, res) => {
                 // Students who completed the course can open their certificate
                 certificate: enrollment.status === "completed" ? `online-${enrollment.course}` : null,
                 feedback: enrollment.feedback?.rating ? enrollment.feedback : null,
-                lessons: lessons.map((l) => lessonForStudent(l, byLesson[String(l._id)])),
-                live: await liveClassesForStudent(enrollment.course, req.account._id)
+                // each lesson carries its live class (if it has one); serverNow keeps the countdowns on server time
+                lessons: await (async () => {
+                    const live = await liveForLessons(lessons.map((l) => l._id), req.account._id);
+                    return lessons.map((l) => ({ ...lessonForStudent(l, byLesson[String(l._id)]), live: live[String(l._id)] || null }));
+                })(),
+                serverNow: Date.now()
             }
         });
     } catch (error) {

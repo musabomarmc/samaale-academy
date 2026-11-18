@@ -177,18 +177,21 @@ export const ApiProvider = ({ children }) => {
         return res;
     };
 
-    // deliberate = false (signed out for inactivity): the page sends them to sign in, with the notice
+    // deliberate = false (signed out for inactivity): the page sends them to sign in, with the notice.
+    // The saved copy of the user is removed at once; the server ends the device session and clears the
+    // httpOnly cookie. Returns the server's answer, for callers that want to wait for it.
     const Logout = (deliberate = true) => {
-        // Clears the httpOnly session cookie on the server
-        request("/api/auth/sign_out");
+        const done = request("/api/auth/sign_out");
         clearUser(deliberate);
+        return done;
     };
 
-    // Password reset: /api/auth/forgot-password → /verify-code → /reset-password
-    const ForgotPassword = (email) => withLoading(request("/api/auth/forgot-password", { body: { email } }));
-    const VerifyCode = (email, code) => withLoading(request("/api/auth/verify-code", { body: { email, code } }));
-    const ResetPassword = (email, code, newPassword) =>
-        withLoading(request("/api/auth/reset-password", { body: { email, code, password: newPassword } }));
+    // Forgot password: the server emails a one-time link to /reset-password?token=…
+    const ForgotPassword = (email) => request("/api/auth/forgot-password", { body: { email } });
+    // Is the link still valid? → { success, passwordMin }
+    const CheckResetToken = (token) => request("/api/auth/reset-password/check", { body: { token } });
+    const ResetPassword = (token, password, confirmPassword) =>
+        request("/api/auth/reset-password", { body: { token, password, confirmPassword } });
 
     const value = {
         Registration,
@@ -212,7 +215,7 @@ export const ApiProvider = ({ children }) => {
         UploadAvatar,
         DeleteAccount,
         ForgotPassword,
-        VerifyCode,
+        CheckResetToken,
         ResetPassword,
         Logout,
 

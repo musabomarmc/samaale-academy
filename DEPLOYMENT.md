@@ -8,7 +8,7 @@ Lesson videos live outside the project directory and are only streamed from auth
 
 | | |
 |---|---|
-| Server | Node.js 22 (or 20.19+), 2 GB RAM, enough disk for the videos (the React.js videos alone are 7.2 GB) |
+| Server | Node.js 22 (or 20.19+), 2 GB RAM, enough disk for the lesson videos |
 | Database | MongoDB 7+ — [MongoDB Atlas](https://www.mongodb.com/atlas) is the easiest |
 | Domain | e.g. `samaaleacademy.com`, served over **https** |
 | Email | a Gmail address with an [App Password](https://myaccount.google.com/apppasswords) |
@@ -27,8 +27,9 @@ Copy `.env.example` to `.env` on the server and fill it in. Required for product
 | `APP_URL` | `https://samaaleacademy.com` (no trailing slash) |
 | `MONGODB_URI` | your Atlas connection string |
 | `JWT_SECRET` | 32+ random characters: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
-| `EMAIL`, `EMAIL_PASSWORD` | Gmail address and App Password |
+| `EMAIL`, `EMAIL_PASSWORD` | Gmail address and App Password — or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` for another provider |
 | `TRUST_PROXY` | `1` when Nginx (or the host's proxy) is in front of the server |
+| `FORCE_HTTPS` | `true` once https works (sends http visitors to https; needs `TRUST_PROXY`) |
 | `VIDEO_STORAGE_DIR` | A private, persistent folder outside the project, e.g. `/var/data/samaale-videos` |
 
 Live classes inside the website (the "Samaale live room"): set `LIVE_ANNOUNCED_IP` to the server's **public IP address** and open
@@ -38,7 +39,7 @@ so add `proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upg
 Render, Railway and similar hosts do not open UDP ports: use a VPS for live classes (or a Zoom / Meet link for those classes).
 
 Card payments: `WAAFIPAY_MERCHANT_UID`, `WAAFIPAY_STORE_ID`, `WAAFIPAY_HPP_KEY`, and `WAAFIPAY_ENV=production` for real money.
-AI assistant: `ANTHROPIC_API_KEY`. Check everything with:
+AI assistant: `GEMINI_API_KEY`. Check everything with:
 
 ```bash
 npm run check-env
@@ -59,14 +60,13 @@ cd /var/www/samaale-academy
 cp .env.example .env && nano .env      # fill in the settings above
 npm run check-env
 npm run build                          # installs packages and builds the website
-pm2 start npm --name samaale -- start
+pm2 start ecosystem.config.cjs          # one process, logs in logs/ (see ecosystem.config.cjs)
 pm2 save && pm2 startup                # restart automatically after a reboot
 
 # The first super admin
 npm run create-super-admin -- you@example.com "Your Name" "AStrongPassword1"
 ```
 
-The React.js course videos are public static files in `front-end/public/reactjs`; copy that folder to the server too.
 Uploaded lesson videos are private: create the configured storage directory on the persistent disk and, when migrating
 an existing installation, copy `front-end/public/videos/` into it once before restarting the server:
 
@@ -86,8 +86,8 @@ remove the old `front-end/public/videos` copy from the server so it is no longer
 server {
     server_name samaaleacademy.com www.samaaleacademy.com;
 
-    # lesson videos can be up to 500 MB
-    client_max_body_size 600m;
+    # lesson videos and materials (program installers up to MATERIAL_LIMIT_MB, default 4 GB)
+    client_max_body_size 5g;
     proxy_request_buffering off;
 
     location / {
@@ -121,32 +121,146 @@ Set `TRUST_PROXY=1` in `.env` and run `pm2 restart samaale`.
 
 ## 5. Before going live
 
+- [ ] Sample Online courses removed (`npm run samples:remove`) if you added them with `npm run samples:add`
 - [ ] `npm run check-env` shows no ✗ (and `WAAFIPAY_ENV=production` if you take card payments)
 - [ ] `https://your-domain/api/health` answers `{"success":true,"status":"ok"}`
 - [ ] Sign up as a student: the email code arrives
 - [ ] Create the super admin, sign in (the 2-step code arrives by email)
-- [ ] Online → Settings: payment numbers, plan and course prices
+- [ ] .env: payment names and numbers (PAYMENT_METHODS and one PAYMENT_<ID>_… block each); Online → Settings: switch payment numbers on or off, plan and course prices
 - [ ] Test a small mobile-money payment and confirm it in Admin → Payments
 - [ ] Add the instructor photo `front-end/public/images/musabOmar.png` (the site shows initials until then)
 - [ ] Compress the large lesson videos so students on mobile data can watch them, e.g.
       `ffmpeg -i in.mp4 -vf scale=-2:720 -c:v libx264 -crf 28 -preset slow -c:a aac -b:a 96k out.mp4`
 
-## 6. Backups
+## 6. Backups and monitoring — one command
 
-Back up the database, uploads, and private lesson-video directory regularly. The example assumes
-`VIDEO_STORAGE_DIR=/var/data/samaale-videos`:
+Fill these in `.env` first (all optional except the webhook, which is strongly recommended):
+
+| Setting | Value |
+|---|---|
+| `ALERT_WEBHOOK_URL` | An incoming webhook: Slack (*Apps → Incoming Webhooks*), Discord (*channel → Integrations → Webhooks*) or Google Chat (*space → Apps & integrations → Webhooks*) |
+| `BACKUP_DIR` | Where backups go (default `/var/backups/samaale`) |
+| `BACKUP_KEEP` | How many daily database backups to keep (default 14) |
+| `BACKUP_REMOTE` | An [rclone](https://rclone.org) destination for copies off the server, e.g. `r2:samaale-backups` (set it up with `rclone config`) |
+
+Then, from the project folder on the VPS:
 
 ```bash
-mongodump --uri "$MONGODB_URI" --out backup/db-$(date +%F)          # Atlas also has automatic backups
-tar czf backup/uploads-$(date +%F).tgz back-end/uploads /var/data/samaale-videos
+bash deploy/setup-server.sh
 ```
 
-## 7. Updating
+It is safe to run again whenever you change those settings. It:
+
+1. installs `mongodump` (MongoDB Database Tools) and makes a first backup to prove it works;
+2. turns on PM2 log rotation (20 MB per file, 14 kept);
+3. adds the scheduled jobs to your crontab (between `# >>> samaale` and `# <<< samaale`, other jobs untouched):
+
+   | When | Job | Log |
+   |---|---|---|
+   | daily 03:00 | database backup (`npm run backup`), keeps the newest `BACKUP_KEEP` | `logs/backup.log` |
+   | daily 04:00 | uploads and private videos copied to `BACKUP_DIR/files` (rsync) | `logs/backup.log` |
+   | daily 05:00 | everything copied off the server with rclone (only when `BACKUP_REMOTE` is set) | `logs/backup.log` |
+   | every 5 min | health check (`npm run health:check`) | `logs/health.log` |
+
+4. sends a test alert (`npm run alert:test`) and runs the health check once.
+
+**What sends an alert** to `ALERT_WEBHOOK_URL`:
+
+- server errors and crashes (from the running server; at most one per kind every 10 minutes);
+- the site or its database stops answering, and again when it is back (health check, every 5 minutes);
+- the https certificate expires within 14 days;
+- a disk holding the project, backups or videos is 90 % full;
+- the newest database backup is more than 36 hours old, or a backup fails.
+
+No alert contains personal data: only the problem, the address and (for errors) where in the code it happened.
+
+**Test a restore** once, into a separate database, and check that you can sign in:
+
+```bash
+mongorestore --uri "mongodb+srv://USER:PASS@cluster/samaale-restore-test" --gzip --archive=/var/backups/samaale/samaale-2026-11-11-03-00.gz --nsFrom="samaale-academy.*" --nsTo="samaale-restore-test.*"
+```
+
+On MongoDB Atlas, also turn on Cloud Backup if your plan has it.
+
+## 7. Outside uptime monitor
+
+The health check runs on the server, so it cannot tell you when the whole server is down. For that, something
+outside must watch the site. Two options (use at least one):
+
+- **GitHub (already in the project):** `.github/workflows/uptime.yml` checks the site every 10 minutes from
+  GitHub's servers. In the repository: *Settings → Secrets and variables → Actions* → *Variables*: `SITE_URL` =
+  `https://samaaleacademy.com`; *Secrets*: `ALERT_WEBHOOK_URL` = the same webhook. Then *Actions → Uptime → Run
+  workflow* once to try it. When the site is down, the webhook gets the alert and GitHub emails you that the run failed.
+- **UptimeRobot (free):** a new HTTP(s) monitor for `https://your-domain/api/health`, every 5 minutes, with email
+  or app notifications.
+
+**Logs:** `pm2 logs samaale` for the server, `logs/health.log` and `logs/backup.log` for the scheduled jobs.
+
+## 8. Live classes: TURN relay and load test
+
+### TURN relay (for learners on strict networks)
+
+Some mobile and office networks block the direct UDP/TCP connection to the live room. A TURN relay fixes that.
+On the same VPS:
+
+```bash
+sudo apt install -y coturn
+sudo cp deploy/coturn/turnserver.conf /etc/turnserver.conf
+sudo nano /etc/turnserver.conf          # fill in every <…>: public IP, domain, a long random secret
+sudo setfacl -R -m u:turnserver:rX /etc/letsencrypt/live /etc/letsencrypt/archive   # lets coturn read the certificate
+sudo sed -i 's/^#TURNSERVER_ENABLED=1/TURNSERVER_ENABLED=1/' /etc/default/coturn
+sudo systemctl enable --now coturn
+sudo ufw allow 3478 && sudo ufw allow 5349 && sudo ufw allow 49160:49200/udp
+```
+
+Then in `.env`:
+
+```
+LIVE_TURN_URLS=turn:samaaleacademy.com:3478,turns:samaaleacademy.com:5349
+LIVE_TURN_SECRET=<the same secret as static-auth-secret>
+```
+
+Check it, then restart:
+
+```bash
+npm run turn:check      # ✓ for each address: the relay works with the credentials the website gives learners
+pm2 restart samaale
+```
+
+`turn:check` reports a wrong secret, a closed port, a missing certificate (for `turns:`) and an open relay
+(one that works without a password) separately, so the message says what to fix.
+
+### Load test
+
+`npm run live:loadtest` runs a real class in the live room: one teacher sending a (fake) camera and microphone and
+N students watching, each in its own headless Chrome. It uses a throwaway database and its own ports, so it never
+touches real data, and reports whether every student got video, how fast, the frame rate, and the CPU and memory
+of the server and its media workers.
+
+```bash
+npm run live:loadtest -- --viewers 20 --minutes 3
+npm run live:loadtest -- --viewers 40 --minutes 5 --screen   # teacher also shares the screen
+```
+
+On the VPS it needs Chrome: `sudo apt install -y chromium` (or set `CHROME_PATH`). Run it before term starts and
+whenever classes get bigger. The browsers run on the same machine as the server, so the numbers are on the safe
+side; when the report says the *test computer* was the limit, use fewer students per run.
+
+Measured on the development laptop (8 cores), 20 students, camera + microphone: **20/20 received and kept
+receiving video**, the server used about **25 % of one core** (peak 32 %) and **~140 MB** of memory; the laptop
+itself was 99 % busy running the 21 browsers, which is what slowed the joins.
+
+**Then one real test:** a teacher and a few real phones on mobile data (Hormuud, Telesom, Golis), including one on a
+network that blocks UDP, for 10 minutes. This is the only way to check real networks; the load test checks capacity.
+
+## 9. Updating
 
 ```bash
 git pull            # or copy the new files
+npm ci && npm test  # optional on the server: needs a test MongoDB (TEST_MONGODB_URI)
 npm run build
 pm2 restart samaale
 ```
 
-The server finishes open requests before it stops (SIGTERM), so a restart takes a few seconds.
+The server finishes open requests before it stops (SIGTERM), so a restart takes a few seconds. Every push to
+GitHub also runs the tests, lint and build in GitHub Actions (`.github/workflows/ci.yml`).

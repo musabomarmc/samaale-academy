@@ -31,7 +31,7 @@ export const my_recommendations = async (req, res) => {
             applicationTable.find({ student: req.user.id, status: { $in: ["pending", "approved", "completed"] } }, "course").lean(),
             subscriptionTable.findOne({ user: req.user.id, plan: "trial", status: "active", expiresAt: { $gt: now } }, "trialCourses").lean(),
             offlineCourseTable.find({ status: "published" }, "slug title category").lean(),
-            onlineCourseTable.find({ published: true, availability: { $in: ["open", "upcoming"] }, "approval.status": "approved" },
+            onlineCourseTable.find({ published: true, "teachers.0": { $exists: true }, availability: { $in: ["open", "upcoming"] }, "approval.status": "approved" },
                 "title slug summary category level price template coverImage schedule.startDate availability").lean()
         ]);
         if (!user) return res.status(404).json({ success: false, message: "User not found" });

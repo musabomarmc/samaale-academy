@@ -65,7 +65,7 @@ const Checkout = () => {
     if (!plan || plan.price === 0) return <Navigate to="/pricing" replace />;
     if (course && summary.ownedCourses?.includes(course.id)) {
         return (
-            <div className="max-w-lg mx-auto px-4 py-20 text-center">
+            <div className="max-w-lg mx-auto px-4 py-12 sm:py-20 text-center">
                 <CheckCircle2 className="h-14 w-14 mx-auto text-emerald-500" />
                 <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">{t("You already own this course")}</h1>
                 <Link to={course.courseLink} className="inline-block mt-6 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">{t("Start learning")}</Link>
@@ -215,7 +215,7 @@ const Checkout = () => {
                                             </div>
                                             <div className="flex items-center justify-between gap-3">
                                                 <span className="text-gray-500 dark:text-gray-400">{t("Account name")}</span>
-                                                <span className="font-semibold text-gray-900 dark:text-white">{accountName}</span>
+                                                <span className="font-semibold text-gray-900 dark:text-white">{chosen.accountName || accountName}</span>
                                             </div>
                                             <div className="flex items-center justify-between gap-3">
                                                 <span className="text-gray-500 dark:text-gray-400">{t("Amount")}</span>

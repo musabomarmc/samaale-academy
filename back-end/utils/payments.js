@@ -1,7 +1,7 @@
 import subscriptionTable from "../models/subscription.model.js";
 import applicationTable from "../models/application.model.js";
 import coursePurchaseTable from "../models/coursePurchase.model.js";
-import { PAYMENT_METHOD_IDS } from "../config/plans.js";
+import { paymentMethods } from "../config/plans.js";
 
 // Mobile-money payments a learner says they made (plans, single courses and Online course fees).
 // EVC Plus confirmation SMS carry no transaction ID: the admin matches the number, amount and time
@@ -38,7 +38,9 @@ export const readPaymentClaim = (body, { price, tooLittle }) => {
     const transactionId = typeof body.transactionId === "string" ? body.transactionId.trim().toUpperCase() : "";
     const now = Date.now();
 
-    if (!PAYMENT_METHOD_IDS.includes(method)) return { error: "Choose how you paid (EVC Plus, EVC Plus Merchant, Zaad, Sahal or eDahab)" };
+    // only methods switched on now (Online → Settings)
+    const active = paymentMethods();
+    if (!active.some((m) => m.id === method)) return { error: `Choose how you paid (${active.map((m) => m.name).join(", ") || "no payment number is switched on"})` };
     if (!phone) return { error: "Enter the 9-digit number you paid from, for example 61 234 5678" };
     if (isNaN(paidAt)) return { error: "Enter the date and time of your payment. You will find them in the confirmation SMS." };
     if (paidAt.getTime() > now + 10 * 60 * 1000) return { error: "The payment time cannot be in the future. Check the date and time in your SMS." };

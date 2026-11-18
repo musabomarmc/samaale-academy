@@ -1,17 +1,31 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Search, Loader2, Users, ChevronLeft, ChevronRight, Ban, RotateCcw } from "lucide-react";
+import { Search, Loader2, Users, ChevronLeft, ChevronRight, Ban, RotateCcw, UserCog } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { displayName } from "../utils/roles.js";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { useT } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import ChangeRole from "./ChangeRole.jsx";
+
+const ROLE_TONES = {
+    student: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+    "teacher-online": "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
+    "teacher-offline": "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
+    admin: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+};
+const ROLE_LABELS = { student: "Student", "teacher-online": "Online teacher", "teacher-offline": "Offline teacher", admin: "Admin" };
+const roleKey = (u) => (u.role === "teacher" ? `teacher-${u.teacher?.program === "offline" ? "offline" : "online"}` : u.role);
 
 const ROLE_OPTIONS = [["", "All roles"], ["student", "Students"], ["teacher", "Teachers"], ["admin", "Admins"]];
 const STATUS_OPTIONS = [["", "Any status"], ["active", "Active"], ["pending", "Pending"], ["suspended", "Suspended"], ["rejected", "Rejected"]];
 
-const selectClass = "px-3 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200";
+const ACCESS_LEVELS = ["standard", "elevated", "super_admin"];
+const ACCESS_LABELS = { standard: "Standard", elevated: "Elevated", super_admin: "Super Admin" };
+
+const selectClass ="px-3 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200";
 
 const AdminUsers = () => {
     const t = useT();
@@ -22,6 +36,7 @@ const AdminUsers = () => {
     const [result, setResult] = useState(null);
     const [message, setMessage] = useState(null);
     const [busyId, setBusyId] = useState(null);
+    const [changing, setChanging] = useState(null);
 
     const role = params.get("role") || "";
     const status = params.get("status") || "";
@@ -54,6 +69,15 @@ const AdminUsers = () => {
     const setStatus = async (target, nextStatus) => {
         setBusyId(target._id);
         const res = await AdminRequest(`/users/${target._id}/status`, { method: "PATCH", body: { status: nextStatus } });
+        setBusyId(null);
+        setMessage({ ok: res.success, text: res.message });
+        if (res.success) setResult((r) => ({ ...r, data: r.data.map((u) => (u._id === target._id ? res.data : u)) }));
+    };
+
+    // Super admins: what another admin may use (standard / elevated / super admin)
+    const setAccessLevel = async (target, accessLevel) => {
+        setBusyId(target._id);
+        const res = await AdminRequest(`/users/${target._id}/access-level`, { method: "PATCH", body: { accessLevel } });
         setBusyId(null);
         setMessage({ ok: res.success, text: res.message });
         if (res.success) setResult((r) => ({ ...r, data: r.data.map((u) => (u._id === target._id ? res.data : u)) }));
@@ -100,7 +124,7 @@ const AdminUsers = () => {
 
             <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 overflow-hidden">
                 {!result ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
+                    <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-7 w-7 animate-spin text-gray-400" /></div>
                 ) : !result.success ? (
                     <p className="p-6 text-sm text-red-600">{result.message}</p>
                 ) : result.data.length === 0 ? (
@@ -129,24 +153,38 @@ const AdminUsers = () => {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-3 capitalize text-gray-700 dark:text-gray-300">
-                                            {u.role}
+                                        <td className="px-5 py-3 text-gray-700 dark:text-gray-300">
+                                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${ROLE_TONES[roleKey(u)] || "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"}`}>{t(ROLE_LABELS[roleKey(u)] || u.role)}</span>
                                             {u.student?.studentId && <span className="block text-xs text-gray-400 normal-case">{u.student.studentId}</span>}
                                             {u.teacher?.employeeId && <span className="block text-xs text-gray-400 normal-case">{u.teacher.employeeId}</span>}
+                                            {u.role === "admin" && (isSuperAdmin && u._id !== me?._id && u.status === "active" ? (
+                                                <select aria-label={t("Access level")} value={u.admin?.accessLevel || "standard"} disabled={busyId === u._id}
+                                                    onChange={(e) => setAccessLevel(u, e.target.value)}
+                                                    className="mt-1 block rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 text-xs normal-case text-gray-700 dark:text-gray-300">
+                                                    {ACCESS_LEVELS.map((level) => <option key={level} value={level}>{t(ACCESS_LABELS[level])}</option>)}
+                                                </select>
+                                            ) : <span className="block text-xs text-gray-400 normal-case">{t(ACCESS_LABELS[u.admin?.accessLevel || "standard"])}</span>)}
                                         </td>
                                         <td className="px-5 py-3"><StatusBadge status={u.status} /></td>
                                         <td className="px-5 py-3 text-gray-500 dark:text-gray-400 hidden md:table-cell whitespace-nowrap">{new Date(u.createdAt).toLocaleDateString()}</td>
                                         <td className="px-5 py-3 text-right">
+                                            <span className="inline-flex flex-wrap justify-end gap-2">
+                                            {canManage(u) && (
+                                                <button type="button" disabled={busyId === u._id} onClick={() => setChanging(u)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50">
+                                                    <UserCog className="h-3.5 w-3.5" /> {t("Change role")}</button>
+                                            )}
                                             {canManage(u) && (u.status === "suspended" ? (
                                                 <button type="button" disabled={busyId === u._id} onClick={() => setStatus(u, "active")}
                                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-50">
                                                     <RotateCcw className="h-3.5 w-3.5" /> {t("Reactivate")}</button>
                                             ) : (
-                                                <button type="button" disabled={busyId === u._id} onClick={() => window.confirm(t("Suspend {{v0}}? They will not be able to sign in.", { v0: displayName(u) })) && setStatus(u, "suspended")}
+                                                <button type="button" disabled={busyId === u._id} onClick={async () => await confirmDialog(t("Suspend {{v0}}? They will not be able to sign in.", { v0: displayName(u) })) && setStatus(u, "suspended")}
                                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50">
                                                     <Ban className="h-3.5 w-3.5" /> {t("Suspend")}</button>
                                             ))}
                                             {u.status === "pending" && <Link to="/admin/approvals" className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline">{t("Review")}</Link>}
+                                            </span>
                                         </td>
                                     </tr>
                                 ))}
@@ -165,6 +203,11 @@ const AdminUsers = () => {
                         className="p-2 rounded-lg border border-gray-300 dark:border-gray-700 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
                 </div>
             )}
+            {changing && <ChangeRole user={changing} isSuperAdmin={isSuperAdmin} onClose={() => setChanging(null)} onChanged={(res) => {
+                setChanging(null);
+                setMessage({ ok: true, text: res.message });
+                setResult((r) => ({ ...r, data: r.data.map((u) => (u._id === res.data._id ? res.data : u)) }));
+            }} />}
         </Page>
     );
 };

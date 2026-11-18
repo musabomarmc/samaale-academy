@@ -31,4 +31,12 @@ Disallow: /online/reports
 Disallow: /online/settings
 Disallow: /online/students
 Disallow: /online/teachers
+Disallow: /online/forum
+Disallow: /online/accountability
+Disallow: /online/live/
+Disallow: /online/my-report
+Disallow: /offline/
+Disallow: /reset-password
+Disallow: /forget-password
 Allow: /
+# The sitemap address is added by the server (it knows the site address from APP_URL)

@@ -17,7 +17,6 @@ const merge = (doc) => ({
     program: { ...DEFAULTS.program, ...doc.program },
     platform: {
         ...DEFAULTS.platform, ...doc.platform,
-        paymentNumbers: { ...DEFAULTS.platform.paymentNumbers, ...doc.platform?.paymentNumbers },
         planPrices: { ...DEFAULTS.platform.planPrices, ...doc.platform?.planPrices },
         coursePrices: { ...DEFAULTS.platform.coursePrices, ...doc.platform?.coursePrices }
     },

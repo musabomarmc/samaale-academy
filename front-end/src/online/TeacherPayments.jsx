@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, CalendarClock, ChevronLeft, ChevronRight, Download, Loader2, Trash2, Wallet, WalletCards } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CalendarClock, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Trash2, WalletCards } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
-import { Badge, FormField, dateLabel, inputClass } from "./onlineKit.jsx";
-import { Modal, Notice, PAYOUT_METHODS, PAY_STATUS, PageHeading, money, monthLabel, primaryButton, secondaryButton, shiftMonth } from "./teachingKit.jsx";
+import { Badge, dateLabel } from "./onlineKit.jsx";
+import { Notice, PAYOUT_METHODS, PAY_STATUS, PageHeading, money, monthLabel, primaryButton, secondaryButton, shiftMonth } from "./teachingKit.jsx";
 import { useT } from "../i18n/online.js";
-
-const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import TeacherPaymentDialog from "./components/TeacherPaymentDialog.jsx";
 
 // Six months of salaries: paid (green) and still outstanding (amber)
 const Trend = ({ trend, month, onPick }) => {
@@ -41,7 +41,7 @@ const TeacherPayments = () => {
     const [result, setResult] = useState(null);
     const [round, setRound] = useState(0);
     const [message, setMessage] = useState(null);
-    const [form, setForm] = useState(null);     // { row, amount, status, method, reference, paidAt, note }
+    const [form, setForm] = useState(null);     // { row, status } while the payment dialog is open
     const [busy, setBusy] = useState(false);
     const month = /^\d{4}-\d{2}$/.test(params.get("month") || "") ? params.get("month") : result?.currentMonth || "";
 
@@ -63,18 +63,10 @@ const TeacherPayments = () => {
             setRound((n) => n + 1);
         }
     };
-    const open = (row, status) => setForm({
-        row, status,
-        amount: row.amount ?? row.salary,
-        method: row.payment?.method || row.teacher.teacher?.payout?.method || "",
-        reference: row.payment?.reference || "",
-        paidAt: row.payment?.paidAt ? row.payment.paidAt.slice(0, 10) : today(),
-        note: row.payment?.note || ""
-    });
-    const save = (e) => {
-        e.preventDefault();
-        const { row, ...values } = form;
-        act(OnlineRequest("/teacher-payments", { method: "PUT", body: { ...values, amount: Number(values.amount), teacher: row.teacher._id, month: result.month } }), () => setForm(null));
+    const open = (row, status) => setForm({ row, status });
+    const done = (text) => {
+        setMessage({ ok: true, text });
+        setRound((n) => n + 1);
     };
 
     if (!result) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
@@ -137,7 +129,7 @@ const TeacherPayments = () => {
                                         <Avatar user={row.teacher} />
                                         <span className="min-w-0">
                                             <span className="block truncate font-semibold text-gray-900 hover:underline dark:text-white">{row.teacher.fullName}</span>
-                                            <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{t("Salary")} {money(row.salary)}
+                                            <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{t("Earned")} {money(row.expected)}{row.breakdown?.courses.some((l) => l.type !== "salary") && ` (${t("salary")} ${money(row.salary)} + ${t("courses")} ${money(row.expected - row.salary)})`}
                                                 {row.teacher.teacher?.payout?.method && ` · ${PAYOUT_METHODS[row.teacher.teacher.payout.method]} ${row.teacher.teacher.payout.number || ""}`}
                                             </span>
                                         </span>
@@ -153,13 +145,13 @@ const TeacherPayments = () => {
                                     <span className="flex flex-wrap gap-2 lg:w-60 lg:justify-end">
                                         {row.status !== "paid" ? (
                                             <>
-                                                <button type="button" onClick={() => open(row, "paid")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><BadgeCheck className="h-3.5 w-3.5" /> {t("Pay")}</button>
-                                                {row.status !== "delayed" && <button type="button" onClick={() => open(row, "delayed")} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"><AlertTriangle className="h-3.5 w-3.5" /> {t("Delayed")}</button>}
+                                                <button type="button" disabled={!(row.amount > 0)} onClick={() => open(row, "paid")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-50"><BadgeCheck className="h-4 w-4" /> {t("Pay {{amount}}", { amount: money(row.amount) })}</button>
+                                                {row.status !== "delayed" && <button type="button" onClick={() => open(row, "delayed")} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"><AlertTriangle className="h-3.5 w-3.5" /> {t("Delayed")}</button>}
                                             </>
                                         ) : (
-                                            <button type="button" onClick={() => open(row, "paid")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">{t("Edit")}</button>
+                                            <button type="button" onClick={() => open(row, "paid")} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"><Pencil className="h-3.5 w-3.5" /> {t("Edit payment")}</button>
                                         )}
-                                        {row.payment && <button type="button" aria-label={t("Delete record")} title={t("Delete record")} onClick={() => window.confirm(t("Delete the {{v0}} record for {{fullName}}?", { v0: monthLabel(result.month), fullName: row.teacher.fullName })) && act(OnlineRequest(`/teacher-payments/${row.payment._id}`, { method: "DELETE" }))} className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>}
+                                        {row.payment && <button type="button" aria-label={t("Delete payment")} title={t("Delete payment")} onClick={async () => await confirmDialog({ title: t("Delete this payment?"), message: t("The {{month}} record for {{name}} is removed. You can record it again later.", { month: monthLabel(result.month), name: row.teacher.fullName }), confirmLabel: t("Delete"), tone: "danger" }) && act(OnlineRequest(`/teacher-payments/${row.payment._id}`, { method: "DELETE" }))} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"><Trash2 className="h-4 w-4" /></button>}
                                     </span>
                                 </li>
                             );
@@ -169,46 +161,8 @@ const TeacherPayments = () => {
             )}
 
             {form && (
-                <Modal title={`${form.row.teacher.fullName} · ${monthLabel(result.month)}`} onClose={() => setForm(null)}>
-                    <form onSubmit={save} className="space-y-4">
-                        <div className="grid grid-cols-3 gap-2 rounded-2xl bg-gray-100 p-1 dark:bg-gray-800" role="radiogroup" aria-label={t("Status")}>
-                            {["paid", "pending", "delayed"].map((key) => (
-                                <button key={key} type="button" role="radio" aria-checked={form.status === key} onClick={() => setForm({ ...form, status: key })}
-                                    className={`rounded-xl py-2 text-sm font-semibold transition ${form.status === key ? "bg-white text-gray-900 shadow dark:bg-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400"}`}>
-                                    <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${PAY_STATUS[key].dot}`} />{PAY_STATUS[key].label}
-                                </button>
-                            ))}
-                        </div>
-                        <FormField label={t("Amount (USD)")} hint={t("Monthly salary: {{v0}}", { v0: money(form.row.salary) })}>
-                            <input type="number" min="0" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={inputClass} />
-                        </FormField>
-                        {form.status === "paid" && (
-                            <>
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <FormField label={t("Paid by")} hint={form.row.teacher.teacher?.payout?.number ? t("Teacher's number: {{number}}", { number: form.row.teacher.teacher.payout.number }) : undefined}>
-                                        <select required value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} className={inputClass}>
-                                            <option value="">{t("Choose…")}</option>
-                                            {Object.entries(PAYOUT_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                                        </select>
-                                    </FormField>
-                                    <FormField label={t("Date paid")}><input type="date" required value={form.paidAt} max={today()} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} className={inputClass} /></FormField>
-                                </div>
-                                <FormField label={form.method === "cash" ? t("Receipt number (optional)") : t("Transaction ID / reference")}>
-                                    <input required={form.method !== "cash"} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="e.g. 12345678" className={`${inputClass} font-mono`} />
-                                </FormField>
-                            </>
-                        )}
-                        <FormField label={form.status === "delayed" ? t("Reason (emailed to the teacher)") : t("Note (optional)")}>
-                            <textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className={inputClass} />
-                        </FormField>
-                        <div className="flex justify-end gap-2 pt-1">
-                            <button type="button" onClick={() => setForm(null)} className={secondaryButton}>{t("Cancel")}</button>
-                            <button type="submit" disabled={busy} className={form.status === "paid" ? primaryButton.replace("bg-blue-600", "bg-emerald-600").replace("hover:bg-blue-700", "hover:bg-emerald-700") : primaryButton}>
-                                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />} {form.status === "paid" ? t("Confirm payment") : t("Save")}
-                            </button>
-                        </div>
-                    </form>
-                </Modal>
+                <TeacherPaymentDialog key={form.row.teacher._id} teacher={form.row.teacher} month={result.month} expected={form.row.expected} breakdown={form.row.breakdown}
+                    payment={form.row.payment} status={form.status} onClose={() => setForm(null)} onDone={done} />
             )}
         </Page>
     );

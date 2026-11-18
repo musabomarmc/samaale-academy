@@ -15,7 +15,7 @@ import { useT } from "../i18n/online.js";
 const Unauthorized = () => {
     const t = useT();
     return (
-        <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
+        <div className="min-h-dvh bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
             <div className="max-w-2xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden">
                 {/* Decorative Header */}
                 <div className="relative h-32 bg-gradient-to-r from-red-500 to-red-600">
@@ -30,7 +30,7 @@ const Unauthorized = () => {
                 </div>
 
                 {/* Content */}
-                <div className="pt-16 pb-8 px-8 text-center">
+                <div className="pt-10 sm:pt-16 pb-5 sm:pb-8 px-5 sm:px-8 text-center">
                     <div className="mb-6">
                         <h1 className="text-4xl font-bold text-gray-800 mb-2 flex items-center justify-center gap-3">
                             <Lock className="w-8 h-8 text-red-500" />{t("Access Denied")}</h1>

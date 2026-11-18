@@ -175,7 +175,7 @@ const LessonGate = ({ courseId, lessonId, children, onAllowed }) => {
 
     if (result.key !== key) {
         return (
-            <div className="flex items-center justify-center py-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <div className="flex items-center justify-center py-14 sm:py-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <Loader2 className="h-7 w-7 animate-spin text-slate-400" />
             </div>
         );

@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import CoursePlayer from "./CoursePlayer.jsx";
 import LessonNotes from "./LessonNotes.jsx";
+import { StudentMaterials } from "../../online/LessonMaterials.jsx";
 import { courseThemes } from "./themes.js";
-import { LEAD_INSTRUCTOR } from "../courses.js";
 import { iconFor } from "../../components/techIcons.js";
 import { THEME_FOR_COLOR } from "../offlineKit.jsx";
 import { tr, verbatim, useT } from "../../i18n/online.js";
@@ -18,7 +18,8 @@ const playerCourse = (c) => ({
     theme: courseThemes[THEME_FOR_COLOR[c.color]] || courseThemes.react,
     basePath: `/learn/${c.id}`,
     presentation: false,
-    instructor: { name: verbatim(c.instructor) || LEAD_INSTRUCTOR.name, image: null },
+    // the course's real instructor (an active teacher), or the academy itself
+    instructor: { name: verbatim(c.instructorProfile?.name || c.instructor) || "Samaale Academy", image: c.instructorProfile?.avatar || null },
     title: verbatim(c.title),
     get eyebrow() { return tr("Samaale Academy / Learning path"); },
     description: verbatim(c.summary || c.description),
@@ -32,7 +33,23 @@ const playerCourse = (c) => ({
             slug: l.id,
             title: verbatim(l.title),
             duration: l.durationMinutes ? verbatim(`${l.durationMinutes} min`) : "",
-            component: () => <LessonNotes text={l.notes} />
+            // a video link: YouTube / Vimeo / Drive in their player, a direct MP4 / WebM in ours (an approved upload wins)
+            link: l.video || null,
+            files: l.resources?.length || 0,
+            // the lesson's uploaded files: its documents get an "Open document" button above the notes
+            resources: l.resources || [],
+            // the lesson's notes, then its files and programs to install
+            component: () => (
+                <>
+                    <LessonNotes text={l.notes} />
+                    {l.resources?.length > 0 && (
+                        <section className="mt-8 border-t border-slate-200 pt-6 dark:border-slate-800">
+                            <h3 className="mb-4 text-lg font-bold text-slate-900 dark:text-white">{tr("Lesson files")}</h3>
+                            <StudentMaterials resources={l.resources} />
+                        </section>
+                    )}
+                </>
+            )
         }))
     }))
 });
@@ -50,10 +67,10 @@ const CustomCoursePlayer = () => {
         return () => { cancelled = true; };
     }, [slug]);
 
-    if (state.slug !== slug) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
+    if (state.slug !== slug) return <div className="flex min-h-dvh items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
     if (!state.course || !state.course.sections.length) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+            <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
                 <p className="text-xl font-bold text-slate-900 dark:text-white">{state.course ? t("This course has no lessons yet") : t("Course not found")}</p>
                 <Link to="/courses" className="inline-flex items-center gap-1.5 font-semibold text-blue-600 hover:underline dark:text-sky-400"><ArrowLeft className="h-4 w-4" /> {t("All courses")}</Link>
             </div>

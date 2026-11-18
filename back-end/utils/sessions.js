@@ -54,5 +54,6 @@ export const REVOKED_MESSAGES = {
     removed: "This device was signed out from your account settings.",
     password_changed: "Your password was changed, so other devices were signed out. Please sign in again.",
     suspended: "This account has been suspended.",
+    role_changed: "Your role at the academy was changed. Please sign in again.",
     signed_out: "You have been signed out."
 };

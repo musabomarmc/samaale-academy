@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, CalendarCheck, ClipboardList, Loader2, Plus, UserCheck, Users, Wallet, BadgeDollarSign, GraduationCap, Receipt, PlaySquare, HandCoins, ShieldCheck, Film } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardList, Loader2, Plus, UserCheck, Users, Wallet, BadgeDollarSign, GraduationCap, Receipt, PlaySquare, HandCoins, ShieldCheck, Film, Radio } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, StatCard, EmptyState } from "../components/DashboardKit.jsx";
 import { dateLabel } from "./onlineKit.jsx";
 import { METHOD_NAMES } from "../utils/paymentMethods.js";
 import { useT, formatDate } from "../i18n/online.js";
+import PageBackground from "../components/PageBackground.jsx";
+// The page picture: a hand on a tablet over a city skyline. Kept as the original PNG (no recompression) for the best quality.
+import cityBackground from "../assets/backgrounds/dashboard-city.png";
 
 const QuickAction = ({ to, Icon, label, soon }) => {
     const t = useT();
@@ -35,6 +38,9 @@ const OnlineDashboard = () => {
     if (!data) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
 
     return (
+        <div className="relative isolate [clip-path:inset(0)]">
+        {/* the picture sits on the right (its left side is white); a light veil keeps the cards and text easy to read */}
+        <PageBackground image={cityBackground} position="right center" light="bg-white/45 sm:bg-gradient-to-r sm:from-white/60 sm:via-white/35 sm:to-white/20" />
         <Page>
             <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">{t("Online program")}</p>
@@ -75,7 +81,7 @@ const OnlineDashboard = () => {
             <div>
                 <h2 className="mb-3 font-bold text-gray-900 dark:text-white">{t("Quick actions")}</h2>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <QuickAction to="/online/manage/new" Icon={Plus} label={t("Start a new course")} />
+                    {isAdmin ? <QuickAction to="/online/manage/new" Icon={Plus} label={t("Start a new course")} /> : <QuickAction to="/online/lessons" Icon={Radio} label={t("Lessons & live classes")} />}
                     {isAdmin ? <QuickAction to="/online/applications?status=pending" Icon={UserCheck} label={t("Approve applications")} /> : <QuickAction to="/online/manage" Icon={BookOpen} label={t("My courses")} />}
                     <QuickAction to="/online/attendance" Icon={CalendarCheck} label={t("Mark attendance")} />
                     {isAdmin ? <QuickAction to="/online/payments" Icon={Wallet} label={t("Pay teachers")} /> : <QuickAction to="/online/lessons" Icon={PlaySquare} label={t("Lessons & videos")} />}
@@ -122,6 +128,7 @@ const OnlineDashboard = () => {
                 )}
             </div>
         </Page>
+        </div>
     );
 };
 

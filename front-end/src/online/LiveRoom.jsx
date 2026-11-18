@@ -4,6 +4,7 @@ import { ArrowLeft, Hand, Loader2, MessageSquare, Mic, MicOff, Maximize2, Monito
 import { useApi } from "../context/api.context.jsx";
 import { useLiveRoom } from "./useLiveRoom.js";
 import { useT, verbatim } from "../i18n/online.js";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 // Plays a MediaStream (the teacher's camera or screen, or a preview of your own)
 const Player = ({ stream, muted = true, className = "", contain = false }) => {
@@ -40,7 +41,7 @@ const Control = ({ Icon, label, on, danger, onClick, disabled }) => (
 
 // A full-screen message (cannot enter, class ended, connection lost)
 const Notice = ({ icon: Icon, title, text, children }) => (
-    <div className="flex min-h-screen items-center justify-center bg-gray-950 p-6 text-center text-white">
+    <div className="flex min-h-dvh items-center justify-center bg-gray-950 p-6 text-center text-white">
         <div className="max-w-md">
             <Icon className="mx-auto h-12 w-12 text-blue-400" />
             <h1 className="mt-4 text-2xl font-extrabold">{title}</h1>
@@ -66,7 +67,7 @@ const LiveRoom = () => {
     const [busy, setBusy] = useState("");
     const stage = useRef(null);
     const chatEnd = useRef(null);
-    const back = user?.role === "student" ? "/online/classroom" : "/online/live";
+    const back = user?.role === "student" ? "/online/classroom" : "/online/lessons";
 
     useEffect(() => { chatEnd.current?.scrollIntoView({ block: "end" }); }, [room.chat.length, tab]);
     const hand = Boolean(room.peers.find((p) => p.id === room.peerId)?.hand);
@@ -78,7 +79,7 @@ const LiveRoom = () => {
     if (room.status === "closed") return <Notice icon={Radio} title={t("The class has ended")} text={t("Thank you for joining!")}><Link to={back} className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold hover:bg-blue-700">{t("Back")}</Link></Notice>;
     if (room.status === "replaced") return <Notice icon={Users} title={t("You joined this class somewhere else")} text={t("Only one device at a time can be in the class.")}><button type="button" onClick={room.reconnect} className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold hover:bg-blue-700">{t("Use this device instead")}</button></Notice>;
     if (room.status === "lost") return <Notice icon={WifiOff} title={t("Connection lost")} text={t("Check your internet connection and try again.")}><button type="button" onClick={room.reconnect} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 font-semibold hover:bg-blue-700"><RefreshCw className="h-4 w-4" /> {t("Rejoin")}</button><Link to={back} className="rounded-xl bg-white/10 px-5 py-2.5 font-semibold hover:bg-white/20">{t("Leave")}</Link></Notice>;
-    if (room.status === "connecting") return <div className="flex min-h-screen items-center justify-center bg-gray-950"><Loader2 className="h-10 w-10 animate-spin text-blue-400" /></div>;
+    if (room.status === "connecting") return <div className="flex min-h-dvh items-center justify-center bg-gray-950"><Loader2 className="h-10 w-10 animate-spin text-blue-400" /></div>;
 
     const viewers = room.peers.filter((p) => p.role === "viewer");
     const host = room.peers.find((p) => p.role === "host");
@@ -102,12 +103,12 @@ const LiveRoom = () => {
     };
     const leave = () => navigate(back);
     const end = async () => {
-        if (!window.confirm(t("End the class for everyone?"))) return;
+        if (!await confirmDialog(t("End the class for everyone?"))) return;
         await room.endClass();
     };
 
     return (
-        <div className="flex min-h-screen flex-col bg-gray-950 text-white lg:h-screen">
+        <div className="flex min-h-dvh flex-col bg-gray-950 text-white lg:h-dvh">
             <header className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3">
                 <Link to={back} onClick={(e) => { e.preventDefault(); leave(); }} aria-label={t("Leave")} className="rounded-lg p-2 text-gray-300 hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></Link>
                 <div className="min-w-0 flex-1">

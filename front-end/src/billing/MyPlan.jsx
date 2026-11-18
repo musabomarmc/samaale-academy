@@ -11,6 +11,7 @@ import { METHOD_NAMES } from "../utils/paymentMethods.js";
 import { useT } from "../i18n/online.js";
 import { courses } from "../offline/courses.js";
 import CourseLogo from "../components/CourseLogo.jsx";
+import { confirmDialog } from "../components/ConfirmDialog.jsx";
 
 const STATUS = {
     active: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400",
@@ -40,7 +41,7 @@ const MyPlan = () => {
     }
 
     const cancel = async (p) => {
-        if (!window.confirm(t("Cancel this payment request?"))) return;
+        if (!await confirmDialog(t("Cancel this payment request?"))) return;
         const res = p.kind === "course" ? await cancelPurchase(p._id) : await cancelRequest(p._id);
         setMessage({ ok: res.success, text: res.message });
     };
@@ -71,7 +72,7 @@ const MyPlan = () => {
                 </div>
             )}
 
-            {!loaded ? <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : <PlanStatus />}
+            {!loaded ? <div className="flex justify-center py-10 sm:py-16"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div> : <PlanStatus />}
 
             {message && (
                 <p role="status" className={`p-3 rounded-xl text-sm ${message.ok ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300" : "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400"}`}>{t(message.text)}</p>

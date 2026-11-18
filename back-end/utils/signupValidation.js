@@ -17,16 +17,31 @@ export const checkEmail = (email, role) => {
 };
 
 export const PASSWORD_MIN = { student: 8, teacher: 8, admin: 10 };
+// bcrypt only reads the first 72 bytes of a password; longer ones are refused instead of silently cut
+export const PASSWORD_MAX_BYTES = 72;
+// Hashing cost for bcrypt (each +1 doubles the work)
+export const BCRYPT_ROUNDS = 12;
+
+const COMMON_PASSWORDS = new Set([
+    "password", "password1", "password123", "passw0rd", "12345678", "123456789", "1234567890", "qwerty123",
+    "qwertyuiop", "iloveyou", "abc12345", "admin123", "welcome1", "letmein1", "samaale123", "11111111"
+]);
+
+// The one password rule for sign-up, password change and password reset. Returns an error message or null.
+export const passwordProblem = (password, role = "student") => {
+    const min = PASSWORD_MIN[role] || 8;
+    if (typeof password !== "string" || password.length < min) return `Password must be at least ${min} characters`;
+    if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES) return "Password is too long (72 characters at most)";
+    if (!(/[A-Za-z]/.test(password) && /[0-9]/.test(password))) return "Password must include at least one letter and one number";
+    if (COMMON_PASSWORDS.has(password.toLowerCase())) return "This password is too common. Please choose another one";
+    return null;
+};
 
 // confirmPassword is optional: the quick student sign-up has a single password field with a "show" toggle
 const checkPassword = (data, role) => {
     const { password, confirmPassword } = data;
-    if (!filled(password) || password.length < PASSWORD_MIN[role]) {
-        return `Password must be at least ${PASSWORD_MIN[role]} characters`;
-    }
-    if (role !== "admin" && !(/[A-Za-z]/.test(password) && /[0-9]/.test(password))) {
-        return "Password must include at least one letter and one number";
-    }
+    const problem = passwordProblem(filled(password) ? password : "", role);
+    if (problem) return problem;
     if (confirmPassword !== undefined && password !== confirmPassword) return "Passwords do not match";
     return null;
 };

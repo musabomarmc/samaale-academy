@@ -1,58 +1,14 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Briefcase, FileCheck2, GraduationCap, Presentation, RefreshCw } from "lucide-react";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowRight, Briefcase, FileCheck2, Presentation, RefreshCw } from "lucide-react";
 import PageHero from "../components/PageHero.jsx";
-import Avatar from "../components/Avatar.jsx";
 import TaglineBand from "./components/TaglineBand.jsx";
 import NetworkAnimation from "./components/animations/NetworkAnimation.jsx";
 import TechOrbit from "./components/animations/TechOrbit.jsx";
 import Reveal from "../components/motion/Reveal.jsx";
-import { LEAD_INSTRUCTOR } from "../offline/courses.js";
 import { useT, tr } from "../i18n/online.js";
-
-/* ---------- Instructor photos ----------
-   Photos live in  public/images/teachers/
-   For each instructor the page tries, in this order, until one loads:
-     1. an entry below:  "Full Name": "/images/teachers/file-name.jpeg"
-     2. the photo saved on their account (person.avatar)
-     3. /images/teachers/<full-name-as-slug>.(jpg|jpeg|png|webp)
-        e.g. "Ali Hassan" -> /images/teachers/ali-hassan.jpg
-   If nothing loads, the card falls back to the initials avatar. */
-const TEACHER_PHOTOS = {
-    "Musab Omar Abdulle": "/images/teachers/musabOmar.jpeg",
-};
-
-const EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
-
-const slugify = (name = "") =>
-    name
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
-
-// Manual entry wins; also matches a shorter or longer spelling of the same name
-const manualPhoto = (name = "") => {
-    const s = slugify(name);
-    if (!s) return null;
-    for (const [key, url] of Object.entries(TEACHER_PHOTOS)) {
-        const k = slugify(key);
-        if (k === s || k.startsWith(s) || s.startsWith(k)) return url;
-    }
-    return null;
-};
-
-// Every URL worth trying, best guess first
-const photoCandidates = (person) => {
-    const s = slugify(person.fullName);
-    const list = [
-        manualPhoto(person.fullName),
-        person.avatar,
-        ...EXTENSIONS.map((e) => `/images/teachers/${s}.${e}`)
-    ];
-    return [...new Set(list.filter((u) => typeof u === "string" && u))];
-};
+import { useInstructors } from "./instructorsData.js";
+import { InstructorProfile, NoInstructors, ProfileSkeleton } from "./components/Faculty.jsx";
 
 // Colour themes cycled across the cards
 const TONES = [
@@ -100,107 +56,16 @@ const SectionHeading = ({ eyebrow, title, text }) => {
     );
 };
 
-// Portrait: tries each candidate URL in turn, then falls back to the initials avatar
-const FacultyPhoto = ({ person, tone, className = "" }) => {
-    const candidates = photoCandidates(person);
-    const [index, setIndex] = useState(0);
-    const src = candidates[index]; // undefined once every option has failed
-
-    const handleError = () => {
-        if (import.meta.env.DEV) console.warn(`[Instructors] photo not found: ${src}`);
-        setIndex((i) => i + 1);
-    };
-
-    return (
-        <div className={`relative overflow-hidden bg-gradient-to-br ${tone.photo} ${className}`}>
-            {/* soft light + pattern so empty/fallback photos still look designed */}
-            <div className="absolute -top-10 -right-10 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
-            <div className="absolute inset-0 opacity-30 [background-image:radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.6)_1px,transparent_0)] [background-size:18px_18px]" />
-            {!src ? (
-                <div className="absolute inset-0 grid place-items-center">
-                    <Avatar user={person} size="xl" className="ring-4 ring-white/80" />
-                </div>
-            ) : (
-                <img
-                    key={src}
-                    src={src}
-                    alt={person.fullName}
-                    loading="lazy"
-                    decoding="async"
-                    onError={handleError}
-                    className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-105"
-                />
-            )}
-        </div>
-    );
-};
-
-const InstructorCard = ({ person, title, tone, featured = false }) => {
-    const t = useT();
-
-    if (featured) {
-        return (
-            <article className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-gray-200/80 bg-white shadow-sm transition duration-300 hover:shadow-2xl hover:shadow-blue-900/10 dark:border-gray-800 dark:bg-gray-900 sm:flex-row">
-                <FacultyPhoto person={person} tone={tone} className="aspect-[4/5] w-full sm:aspect-auto sm:min-h-[22rem] sm:w-2/5 sm:shrink-0" />
-                <div className="relative flex flex-1 flex-col justify-center p-6 sm:p-8">
-                    <div className={`pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-gradient-to-br ${tone.bar} opacity-10 blur-2xl`} />
-                    <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 px-3 py-1 text-xs font-semibold text-white shadow-sm">
-                        <GraduationCap className="h-3.5 w-3.5" /> {t("Lead instructor")}
-                    </span>
-                    <h3 className="mt-4 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-3xl">{person.fullName}</h3>
-                    <p className="mt-1 text-base text-gray-600 dark:text-gray-400">{t(title)}</p>
-                    <div className="mt-5 flex flex-wrap gap-2">
-                        {STANDARDS.slice(0, 3).map(({ title: s }) => (
-                            <span key={s} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone.chip}`}>
-                                <BadgeCheck className="h-3.5 w-3.5" /> {t(s)}
-                            </span>
-                        ))}
-                    </div>
-                    <Link to="/courses" className="mt-6 inline-flex w-fit items-center gap-2 rounded-xl bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200">
-                        {t("Browse the courses")} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                    </Link>
-                </div>
-            </article>
-        );
-    }
-
-    return (
-        <article className="group relative h-full overflow-hidden rounded-3xl border border-gray-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-900/10 dark:border-gray-800 dark:bg-gray-900">
-            <FacultyPhoto person={person} tone={tone} className="aspect-[4/5] w-full" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-gray-950/85 via-gray-950/40 to-transparent" />
-            <span className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/20 text-white backdrop-blur-md ring-1 ring-white/30">
-                <BadgeCheck className="h-5 w-5" />
-            </span>
-            <div className="absolute inset-x-0 bottom-0 p-5">
-                <h3 className="text-lg font-bold leading-snug text-white">{person.fullName}</h3>
-                <p className="mt-0.5 line-clamp-2 text-sm text-white/80">{t(title)}</p>
-                <span className={`mt-3 block h-1 w-10 rounded-full bg-gradient-to-r ${tone.bar} transition-all duration-500 group-hover:w-20`} />
-            </div>
-        </article>
-    );
-};
-
-const CardSkeleton = () => (
-    <div className="h-full animate-pulse overflow-hidden rounded-3xl border border-gray-200/80 bg-white dark:border-gray-800 dark:bg-gray-900">
-        <div className="aspect-[4/5] w-full bg-gray-100 dark:bg-gray-800" />
-    </div>
-);
-
 const Instructors = () => {
     const t = useT();
-    const [teachers, setTeachers] = useState(null);
+    const people = useInstructors();
+    const { hash } = useLocation();
 
+    // A face on the home page links to #instructor-<id>: scroll to that profile once the list has loaded
     useEffect(() => {
-        fetch("/api/public/instructors")
-            .then((res) => res.json())
-            .then((res) => setTeachers(res.data || []))
-            .catch(() => setTeachers([]));
-    }, []);
-
-    const faculty = [
-        { key: "lead", person: { fullName: LEAD_INSTRUCTOR.name, avatar: LEAD_INSTRUCTOR.image }, title: LEAD_INSTRUCTOR.title },
-        ...(teachers || []).map((person) => ({ key: person._id, person, title: [person.teacher?.academicTitle, person.teacher?.department].filter(Boolean).join(" · ") || t("Instructor") }))
-    ];
+        if (!people || !hash.startsWith("#instructor-")) return;
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, [people, hash]);
 
     return (
         <div>
@@ -226,21 +91,17 @@ const Instructors = () => {
                 <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
                     <SectionHeading eyebrow={t("Meet the faculty")} title={t("The educators behind our courses")} text={t("Our instructors bring professional knowledge of modern software development to every lesson they deliver.")} />
 
-                    <div className="mt-12 grid gap-5 sm:gap-6 grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-3">
-                        {faculty.map(({ key, person, title }, i) => (
-                            <Reveal
-                                key={key}
-                                delay={(i % 3) * 120}
-                                className={`h-full ${i === 0 ? "min-[480px]:col-span-2 lg:col-span-2" : ""}`}
-                            >
-                                <InstructorCard person={person} title={title} tone={TONES[i % TONES.length]} featured={i === 0} />
-                            </Reveal>
-                        ))}
-                        {teachers === null && (
-                            <>
-                                <CardSkeleton />
-                                <CardSkeleton />
-                            </>
+                    <div className="mt-8 sm:mt-12">
+                        {people && !people.length ? <NoInstructors /> : (
+                            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                                {people
+                                    ? people.map((person, i) => (
+                                        <Reveal key={person._id} delay={(i % 3) * 120} className="h-full">
+                                            <InstructorProfile person={person} i={i} />
+                                        </Reveal>
+                                    ))
+                                    : [0, 1, 2].map((i) => <ProfileSkeleton key={i} />)}
+                            </div>
                         )}
                     </div>
                 </div>
@@ -251,7 +112,7 @@ const Instructors = () => {
                 <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-[40rem] -translate-x-1/2 rounded-full bg-blue-200/30 blur-3xl dark:bg-blue-500/10" />
                 <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
                     <SectionHeading eyebrow={t("Faculty standards")} title={t("The standards we uphold")} text={t("Every instructor appointed to Samaale Academy is expected to meet the following standards.")} />
-                    <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="mt-8 sm:mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                         {STANDARDS.map(({ Icon, title, text }, i) => {
                             const tone = TONES[i % TONES.length];
                             return (

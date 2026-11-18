@@ -26,7 +26,9 @@ const financeAuditSchema = new mongoose.Schema({
     action: { type: String, enum: ["created", "updated", "deleted"], required: true },
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "users", required: true },
     before: mongoose.Schema.Types.Mixed,
-    after: mongoose.Schema.Types.Mixed
+    after: mongoose.Schema.Types.Mixed,
+    // Why a recorded amount was deleted or changed (required for deletions and for changes to paid salaries)
+    reason: { type: String, default: undefined, maxlength: 300 }
 }, { timestamps: true });
 
 financeAuditSchema.index({ createdAt: -1 });

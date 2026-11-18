@@ -4,7 +4,7 @@ import userTable from "../models/auth.model.js";
 import transporter from "../config/email.js";
 import { COURSE_NAMES, coursePrices } from "../config/plans.js";
 import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError } from "../config/waafipay.js";
-import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment } from "../utils/payments.js";
+import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, receivedAmount } from "../utils/payments.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
 import { priceWithCode } from "../utils/discounts.js";
@@ -210,6 +210,9 @@ export const reviewPurchase = async (req, res, purchase) => {
     purchase.review = { reviewedBy: req.account._id, reviewedAt: new Date(), note: note || undefined };
     const name = courseName(purchase.course);
     if (decision === "approve") {
+        const received = receivedAmount(req.body.amountReceived, purchase.payment?.amountPaid ?? purchase.price, purchase.price);
+        if (received.error) return res.status(400).json({ success: false, message: received.error });
+        if (received.corrected && purchase.payment) { purchase.payment.amountClaimed = purchase.payment.amountPaid; purchase.payment.amountPaid = received.amount; }
         purchase.status = "active";
         await purchase.save();
         await financeAuditTable.create({ transaction: purchase._id, action: "updated", actor: req.account._id, before, after: { status: "active", course: purchase.course, amount: purchase.payment?.amountPaid || purchase.price, method: purchase.payment?.method } });

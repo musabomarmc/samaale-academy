@@ -12,7 +12,7 @@ import { ownedCourses, ownsCourse, shapePurchase, reviewPurchase } from "./cours
 import transporter from "../config/email.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError } from "../config/waafipay.js";
-import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime } from "../utils/payments.js";
+import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime, receivedAmount } from "../utils/payments.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { approvedVideo } from "./courseVideos.controller.js";
 import { staffCourse, countRealLessons } from "../utils/selfPacedCourses.js";
@@ -572,7 +572,7 @@ export const activateSubscription = async (sub) => {
     return sub;
 };
 
-// PATCH /api/admin/payments/:id  { decision: "approve" | "reject", note? }
+// PATCH /api/admin/payments/:id  { decision: "approve" | "reject", note?, amountReceived? }
 export const review_payment = async (req, res) => {
     const { decision, note } = req.body;
     if (!["approve", "reject"].includes(decision)) {
@@ -588,6 +588,11 @@ export const review_payment = async (req, res) => {
         }
         const plan = planById(sub.plan);
         const auditBefore = { status: sub.status, plan: sub.plan, amount: sub.amount, method: sub.payment?.method };
+        if (decision === "approve") {
+            const received = receivedAmount(req.body.amountReceived, sub.payment?.amountPaid ?? sub.amount, sub.amount);
+            if (received.error) return res.status(400).json({ success: false, message: received.error });
+            if (received.corrected && sub.payment) { sub.payment.amountClaimed = sub.payment.amountPaid; sub.payment.amountPaid = received.amount; }
+        }
 
         sub.review = { reviewedBy: req.account._id, reviewedAt: new Date(), note: note?.trim() || undefined };
 

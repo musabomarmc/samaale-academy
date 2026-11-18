@@ -23,7 +23,8 @@ const subscriptionSchema = new mongoose.Schema(
             method: String,
             phone: String,          // 9-digit local number, e.g. "612345678"
             paidAt: Date,           // the date and time in the SMS
-            amountPaid: Number,
+            amountPaid: Number,         // the amount actually received (an admin may correct the learner's figure when confirming)
+            amountClaimed: Number,      // what the learner said they sent, when it differed
             smsText: String,        // the confirmation message, if the learner pasted it
             transactionId: { type: String, trim: true }, // optional: only some services send one
             // Card payments through WaafiPay

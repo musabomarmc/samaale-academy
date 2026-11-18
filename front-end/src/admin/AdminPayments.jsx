@@ -16,14 +16,16 @@ const PaymentRow = ({ payment, onReview }) => {
     const t = useT();
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(null);
-    const review = async (decision) => {
-        setBusy(decision);
-        await onReview(payment._id, decision, note);
-        setBusy(null);
-    };
     // Plan payments and single courses bought share this list
     const isCourse = payment.kind === "course";
     const amount = isCourse ? payment.price : payment.amount;
+    // what really arrived in the mobile-money history (the learner's figure by default)
+    const [received, setReceived] = useState(String(payment.payment?.amountPaid ?? amount ?? ""));
+    const review = async (decision) => {
+        setBusy(decision);
+        await onReview(payment._id, decision, note, decision === "approve" ? Number(received) : undefined);
+        setBusy(null);
+    };
 
     return (
         <li className="p-5 flex flex-col lg:flex-row lg:items-center gap-4">
@@ -57,7 +59,10 @@ const PaymentRow = ({ payment, onReview }) => {
                 )}
             </div>
             {payment.status === "pending" ? (
-                <div className="flex flex-col sm:flex-row gap-2 lg:w-96">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 lg:w-[28rem]">
+                    <label className="flex items-center gap-1.5 rounded-xl border border-gray-300 px-2.5 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400" title={t("The amount you found in the mobile-money history")}>
+                        {t("Received")} $<input type="number" min="0.01" step="0.01" value={received} onChange={(e) => setReceived(e.target.value)} aria-label={t("Amount received")} className="w-20 bg-transparent py-2 text-sm font-semibold text-gray-900 outline-none dark:text-white" />
+                    </label>
                     <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Note (optional)")} aria-label={t("Note to the student")}
                         className="flex-1 px-3 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 dark:text-gray-100" />
                     <div className="flex gap-2">
@@ -95,8 +100,8 @@ const AdminPayments = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tab]);
 
-    const review = async (id, decision, note) => {
-        const res = await AdminRequest(`/payments/${id}`, { method: "PATCH", body: { decision, note } });
+    const review = async (id, decision, note, amountReceived) => {
+        const res = await AdminRequest(`/payments/${id}`, { method: "PATCH", body: { decision, note, ...(amountReceived && { amountReceived }) } });
         setMessage({ ok: res.success, text: res.message });
         if (res.success) setResult((r) => ({ ...r, pending: r.pending - 1, data: r.data.filter((p) => p._id !== id) }));
     };

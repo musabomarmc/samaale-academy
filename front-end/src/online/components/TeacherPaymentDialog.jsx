@@ -31,8 +31,12 @@ const TeacherPaymentDialog = ({ teacher, month, expected = 0, breakdown, payment
         method: payment?.method || teacher.teacher?.payout?.method || "",
         reference: payment?.reference || "",
         paidAt: payment?.paidAt ? payment.paidAt.slice(0, 10) : today(),
-        note: payment?.note || ""
+        note: payment?.note || "",
+        reason: ""
     });
+    // A salary already paid is in the books: changing its amount or status, or deleting it, needs a reason (audit trail)
+    const wasPaid = payment?.status === "paid";
+    const changesBooks = wasPaid && (form.status !== "paid" || Math.round(Number(form.amount) * 100) !== Math.round(Number(payment.amount) * 100));
     const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
     const lines = (breakdown?.courses || []).filter((l) => l.type !== "salary");
 
@@ -50,8 +54,9 @@ const TeacherPaymentDialog = ({ teacher, month, expected = 0, breakdown, payment
         run(OnlineRequest("/teacher-payments", { method: "PUT", body: { ...form, amount: Number(form.amount), teacher: teacher._id, month } }));
     };
     const remove = async () => {
+        if (wasPaid && form.reason.trim().length < 3) return setError(t("This salary is already paid. Write the reason below, then delete."));
         if (!await confirmDialog({ title: t("Delete this payment?"), message: t("The {{month}} record for {{name}} is removed. You can record it again later.", { month: monthLabel(month), name: teacher.fullName }), confirmLabel: t("Delete"), tone: "danger" })) return;
-        run(OnlineRequest(`/teacher-payments/${payment._id}`, { method: "DELETE" }));
+        run(OnlineRequest(`/teacher-payments/${payment._id}`, { method: "DELETE", body: { reason: form.reason } }));
     };
 
     return (
@@ -105,6 +110,12 @@ const TeacherPaymentDialog = ({ teacher, month, expected = 0, breakdown, payment
                 <FormField label={form.status === "delayed" ? t("Reason (emailed to the teacher)") : t("Note (optional)")}>
                     <textarea rows={2} value={form.note} onChange={set("note")} className={inputClass} />
                 </FormField>
+                {wasPaid && (
+                    <FormField label={t("Reason for the change")} required={changesBooks}
+                        hint={t("This salary is already paid. A changed amount or status, or deleting it, needs a reason (saved in the audit trail).")}>
+                        <input value={form.reason} onChange={set("reason")} required={changesBooks} minLength={changesBooks ? 3 : undefined} maxLength={300} className={inputClass} />
+                    </FormField>
+                )}
 
                 {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
 

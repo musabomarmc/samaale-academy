@@ -44,7 +44,9 @@ const applicationSchema = new mongoose.Schema(
             status: { type: String, enum: FEE_STATUSES },
             amount: Number,                 // USD
             paidAmount: { type: Number, default: 0 },
-            payments: { type: [{ _id: false, amount: Number, method: String, paidAt: Date, reference: String, recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
+            payments: { type: [{ _id: false, amount: Number, method: String, paidAt: Date, reference: String, phone: String, sentAt: Date, recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
+            // Money given back for this month (Finance counts each one as an expense on its day); paidAmount goes down by it
+            refunds: { type: [{ _id: false, amount: Number, method: String, reason: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
             period: {                       // the month this fee covers
                 number: Number,             // 1 = first month of the course
                 start: Date,
@@ -56,6 +58,7 @@ const applicationSchema = new mongoose.Schema(
                 phone: String,
                 paidAt: Date,               // the time in the SMS (or of the card / cash payment)
                 amountPaid: Number,
+                amountClaimed: Number,      // what the student said they sent, when the admin confirmed a different amount
                 smsText: String,
                 transactionId: { type: String, trim: true },
                 gatewayRef: String,         // card payments through WaafiPay
@@ -80,7 +83,8 @@ const applicationSchema = new mongoose.Schema(
                 amount: Number,
                 paidAt: Date,
                 payment: { method: String, phone: String, paidAt: Date, amountPaid: Number, transactionId: String },
-                payments: { type: [{ _id: false, amount: Number, method: String, paidAt: Date, reference: String, recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
+                payments: { type: [{ _id: false, amount: Number, method: String, paidAt: Date, reference: String, phone: String, sentAt: Date, recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
+                refunds: { type: [{ _id: false, amount: Number, method: String, reason: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "users" } }], default: [] },
                 review: { by: { type: mongoose.Schema.Types.ObjectId, ref: "users" }, at: Date, note: String }
             }],
             default: []

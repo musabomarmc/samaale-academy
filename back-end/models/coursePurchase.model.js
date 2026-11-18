@@ -16,7 +16,8 @@ const coursePurchaseSchema = new mongoose.Schema(
             method: String,
             phone: String,
             paidAt: Date,
-            amountPaid: Number,
+            amountPaid: Number,         // the amount actually received (an admin may correct the learner's figure when confirming)
+            amountClaimed: Number,      // what the learner said they sent, when it differed
             smsText: String,
             transactionId: { type: String, trim: true },
             gatewayRef: String,

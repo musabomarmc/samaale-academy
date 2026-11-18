@@ -64,7 +64,10 @@ export const paymentAlreadyClaimed = async ({ method, phone, paidAt, transaction
         applicationTable.exists({ $or: [
             { ...fee, "fee.payment.method": method, "fee.payment.phone": phone, "fee.payment.paidAt": paidAt },
             // earlier months of a monthly course fee
-            { feeHistory: { $elemMatch: { "payment.method": method, "payment.phone": phone, "payment.paidAt": paidAt } } }
+            { feeHistory: { $elemMatch: { "payment.method": method, "payment.phone": phone, "payment.paidAt": paidAt } } },
+            // installments already confirmed (a partial payment leaves the fee unpaid, but its payment is used)
+            { "fee.payments": { $elemMatch: { method, phone, sentAt: paidAt } } },
+            { "feeHistory.payments": { $elemMatch: { method, phone, sentAt: paidAt } } }
         ] }),
         transactionId && subscriptionTable.exists({ "payment.transactionId": transactionId }),
         transactionId && coursePurchaseTable.exists({ ...plan, "payment.transactionId": transactionId }),
@@ -76,4 +79,14 @@ export const paymentAlreadyClaimed = async ({ method, phone, paidAt, transaction
 export const ALREADY_CLAIMED = {
     payment: "This payment has already been submitted",
     reference: "This reference has already been used"
+};
+
+// What an admin found in the mobile-money history when confirming a plan or course payment (the learner's own figure
+// is the default). Less than the price cannot unlock it: the admin rejects it and tells the learner what is missing.
+export const receivedAmount = (typed, claimed, price) => {
+    if (typed === undefined || typed === null || typed === "") return { amount: claimed, corrected: false };
+    const amount = Math.round(Number(typed) * 100) / 100;
+    if (!(amount > 0 && amount <= 100000)) return { error: "Enter the amount that was received" };
+    if (Math.round(amount * 100) < Math.round(Number(price || 0) * 100)) return { error: `Less than the price ($${price}) was received. Reject the payment and tell the learner how much is missing.` };
+    return { amount, corrected: Math.round(amount * 100) !== Math.round(Number(claimed || 0) * 100) };
 };

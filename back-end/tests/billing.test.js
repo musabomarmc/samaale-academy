@@ -210,11 +210,18 @@ describe("refunds", () => {
         assert.equal(after.status, "refunded");
         assert.ok(after.expiresAt <= new Date());
         assert.equal(after.refund.amount, price);
-        assert.ok(await app.db.collection("notifications").findOne({ user: user._id, title: `Refund of $${price}` }));
+        // the notification is saved in the background just after the answer: wait for it (up to 2 s)
+        let notice = null;
+        for (let i = 0; i < 20 && !notice; i++) {
+            notice = await app.db.collection("notifications").findOne({ user: user._id, title: `Refund of $${price}` });
+            if (!notice) await new Promise((r) => setTimeout(r, 100));
+        }
+        assert.ok(notice, "the learner was told about the refund");
         // a second refund of the same payment is refused
         assert.equal((await app.call("PATCH", url, { cookie: admins.super_admin, body: { amount: 1, reason: "Again", method: "evc" } })).status, 404);
 
-        const today = new Date().toISOString().slice(0, 10);
+        // Finance days are Somalia days (UTC+3)
+        const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
         const report = await app.call("GET", `/api/admin/finance?from=${today}&to=${today}`, { cookie: admins.super_admin });
         const rows = JSON.stringify(report.data);
         assert.match(rows, /"category":"refunds"/);

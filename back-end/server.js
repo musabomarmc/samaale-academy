@@ -126,8 +126,11 @@ await loadOnlineSettings();
 await loadSelfPacedCourses();
 // Plan reminders, the monthly report notice, course-fee reminders and upload clean-up (every hour)
 startOnlineJobs();
-const server = app.listen(port, () => {
-    console.log(`the server is running on http://localhost:${port}${PRODUCTION ? " (production)" : ""}`);
+// HOST=127.0.0.1 behind nginx on a VPS: only nginx (https, limits) can reach the app, never the internet directly.
+// Empty: every network address (needed on Render / Railway, where the host proxy connects from outside).
+const host = process.env.HOST || undefined;
+const server = app.listen(port, host, () => {
+    console.log(`the server is running on http://${host || "localhost"}:${port}${PRODUCTION ? " (production)" : ""}`);
 });
 // Lesson videos and materials can be several GB: on a slow connection the upload takes longer than Node's default
 // 5-minute limit for one request, so that limit is turned off (headers must still arrive within the default 60 s)

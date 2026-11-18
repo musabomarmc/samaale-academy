@@ -41,7 +41,7 @@ else
     warn "ufw not installed: check the firewall of your host"
 fi
 public_listen=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E '(^|:)(27017|4000)$' | grep -Ev '^(127\.0\.0\.1|\[::1\]|::1):' || true)
-[ -z "$public_listen" ] && pass "MongoDB (27017) and Node (4000) listen on this computer only" || fail "listening on all addresses: $public_listen"
+[ -z "$public_listen" ] && pass "MongoDB (27017) and Node (4000) listen on this computer only" || fail "listening on all addresses: $public_listen (Node: HOST=127.0.0.1 in .env; MongoDB: net.bindIp 127.0.0.1)"
 
 # ---------- MongoDB ----------
 if [ -f /etc/mongod.conf ]; then

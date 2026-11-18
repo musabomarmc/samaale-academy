@@ -83,12 +83,17 @@ remove the old `front-end/public/videos` copy from the server so it is no longer
 `/etc/nginx/sites-available/samaale`:
 
 ```nginx
+# in the http { } block of /etc/nginx/nginx.conf:  limit_conn_zone $binary_remote_addr zone=per_address:10m;
 server {
     server_name samaaleacademy.com www.samaaleacademy.com;
 
     # lesson videos and materials (program installers up to MATERIAL_LIMIT_MB, default 4 GB)
     client_max_body_size 5g;
     proxy_request_buffering off;
+    # a client that stops sending for 60 s is dropped; at most 20 open connections per address
+    client_body_timeout 60s;
+    client_header_timeout 30s;
+    limit_conn per_address 20;
 
     location / {
         proxy_pass http://127.0.0.1:4000;
@@ -110,7 +115,7 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d samaaleacademy.com -d www.samaaleacademy.com
 ```
 
-Set `TRUST_PROXY=1` in `.env` and run `pm2 restart samaale`.
+Set `TRUST_PROXY=1`, `HOST=127.0.0.1` and (once the certificate works) `FORCE_HTTPS=true` in `.env`, then run `pm2 restart samaale`.
 
 ## 4. Render / Railway (alternative)
 

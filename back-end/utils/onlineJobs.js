@@ -155,11 +155,11 @@ export const monthlyFees = async (now = new Date()) => {
             continue;
         }
         const settled = {
-            period: { number: period.number, start: period.start, end: period.end }, status: a.fee.status, amount: a.fee.amount, paidAmount: a.fee.paidAmount || a.fee.amount, payments: a.fee.payments || [], paidAt: a.fee.paidAt,
+            period: { number: period.number, start: period.start, end: period.end }, status: a.fee.status, amount: a.fee.amount, paidAmount: a.fee.paidAmount || a.fee.amount, payments: a.fee.payments || [], refunds: a.fee.refunds || [], paidAt: a.fee.paidAt,
             payment: a.fee.payment && { method: a.fee.payment.method, phone: a.fee.payment.phone, paidAt: a.fee.payment.paidAt, amountPaid: a.fee.payment.amountPaid, transactionId: a.fee.payment.transactionId },
             review: a.fee.review
         };
-        const next = { status: "unpaid", amount: a.course.price, paidAmount: 0, payments: [], period: { number: (period.number || 1) + 1, start: period.end, end: addMonth(period.end) } };
+        const next = { status: "unpaid", amount: a.course.price, paidAmount: 0, payments: [], refunds: [], period: { number: (period.number || 1) + 1, start: period.end, end: addMonth(period.end) } };
         // Claimed atomically, so a month moves on once even if two servers run the job
         const moved = await applicationTable.findOneAndUpdate(
             { _id: a._id, "fee.status": a.fee.status, "fee.period.end": period.end },

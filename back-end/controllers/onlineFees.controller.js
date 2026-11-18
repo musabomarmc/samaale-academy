@@ -9,6 +9,7 @@ import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayme
 import { inform, informAdmins } from "../utils/notify.js";
 import { onlineSettings } from "../utils/onlineSettings.js";
 import { serverError } from "../utils/http.js";
+import { cents, dollars, roundMoney, monthStart } from "../utils/financeMath.js";
 
 // Online course fees: once an application to a paid course is approved, the student pays the fee by mobile money
 // (an admin confirms it) or by card through WaafiPay (confirmed automatically). The classroom opens when it is paid.
@@ -62,8 +63,8 @@ export const paidFeeRows = (match = {}) => [
                     {
                         $cond: [
                             { $gt: [{ $size: { $ifNull: ["$fee.payments", []] } }, 0] },
-                            { $map: { input: "$fee.payments", in: { amount: "$$this.amount", paidAmount: "$$this.amount", paidAt: "$$this.paidAt", method: "$$this.method", period: "$fee.period.number" } } },
-                            { $cond: [{ $eq: ["$fee.status", "paid"] }, [{ amount: "$fee.amount", paidAmount: "$fee.payment.amountPaid", paidAt: "$fee.paidAt", method: "$fee.payment.method", period: "$fee.period.number" }], []] }
+                            { $map: { input: "$fee.payments", in: { amount: "$$this.amount", paidAmount: "$$this.amount", paidAt: "$$this.paidAt", method: "$$this.method", reference: "$$this.reference", period: "$fee.period.number" } } },
+                            { $cond: [{ $eq: ["$fee.status", "paid"] }, [{ amount: "$fee.amount", paidAmount: "$fee.payment.amountPaid", paidAt: "$fee.paidAt", method: "$fee.payment.method", reference: "$fee.payment.transactionId", period: "$fee.period.number" }], []] }
                         ]
                     },
                     {
@@ -74,8 +75,8 @@ export const paidFeeRows = (match = {}) => [
                                 $concatArrays: ["$$value", {
                                     $cond: [
                                         { $gt: [{ $size: { $ifNull: ["$$this.payments", []] } }, 0] },
-                                        { $map: { input: "$$this.payments", in: { amount: "$$this.amount", paidAmount: "$$this.amount", paidAt: "$$this.paidAt", method: "$$this.method", period: "$$this.period.number" } } },
-                                        [{ amount: "$$this.amount", paidAmount: "$$this.payment.amountPaid", paidAt: "$$this.paidAt", method: "$$this.payment.method", period: "$$this.period.number" }]
+                                        { $map: { input: "$$this.payments", as: "p", in: { amount: "$$p.amount", paidAmount: "$$p.amount", paidAt: "$$p.paidAt", method: "$$p.method", reference: "$$p.reference", period: "$$this.period.number" } } },
+                                        [{ amount: "$$this.amount", paidAmount: "$$this.payment.amountPaid", paidAt: "$$this.paidAt", method: "$$this.payment.method", reference: "$$this.payment.transactionId", period: "$$this.period.number" }]
                                     ]
                                 }]
                             }
@@ -98,6 +99,7 @@ const payLink = (application) => `/online/pay/${application._id}`;
 export const shapeFee = (fee) => fee?.status ? {
     status: fee.status, amount: fee.amount, paidAmount: fee.paidAmount || 0, remaining: Math.max(0, Number(fee.amount || 0) - Number(fee.paidAmount || 0)), submittedAt: fee.submittedAt, paidAt: fee.paidAt,
     payments: (fee.payments || []).map((p) => ({ amount: p.amount, method: p.method, paidAt: p.paidAt, reference: p.reference })),
+    refunds: (fee.refunds || []).map((r) => ({ amount: r.amount, method: r.method, at: r.at, reason: r.reason })),
     period: fee.period?.start ? { number: fee.period.number, start: fee.period.start, end: fee.period.end } : undefined,
     payment: fee.payment?.method ? {
         method: fee.payment.method, phone: fee.payment.phone, paidAt: fee.payment.paidAt, amountPaid: fee.payment.amountPaid,
@@ -136,7 +138,7 @@ export const my_fee = async (req, res) => {
                 course: { _id: application.course._id, title: application.course.title, slug: application.course.slug, schedule: application.course.schedule },
                 fee: shapeFee(application.fee),
                 // Months already settled (the fee is monthly)
-                history: (application.feeHistory || []).map((h) => ({ period: h.period, status: h.status, amount: h.amount, paidAt: h.paidAt, method: h.payment?.method, payments: h.payments || [] })).reverse(),
+                history: (application.feeHistory || []).map((h) => ({ period: h.period, status: h.status, amount: h.amount, paidAt: h.paidAt, method: h.payment?.method, payments: h.payments || [], refunds: (h.refunds || []).map((r) => ({ amount: r.amount, method: r.method, at: r.at, reason: r.reason })) })).reverse(),
                 paymentMethods: paymentMethods(), accountName: PAYMENT_ACCOUNT_NAME(), cardPayments: cardPaymentsEnabled(),
                 supportWhatsapp: onlineSettings().program.supportWhatsapp,
                 // The number to pay from, filled in for the student: the one they paid from last time, else the one on
@@ -323,21 +325,22 @@ const loadFees = async (query, limit = 300) => {
 export const list_fees = async (req, res) => {
     try {
         const { rows } = await loadFees(req.query);
-        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        // "this month" = this Somalia calendar month (utils/financeMath.js)
         const [counts, collected, outstanding, month] = await Promise.all([
             applicationTable.aggregate([{ $match: { "fee.status": { $in: FEE_VIEWS } } }, { $group: { _id: "$fee.status", count: { $sum: 1 } } }]),
             applicationTable.aggregate([...paidFeeRows(), { $group: { _id: null, total: { $sum: "$amount" } } }]),
-            applicationTable.aggregate([{ $match: { "fee.status": { $in: FEE_DUE }, status: "approved" } }, { $group: { _id: null, total: { $sum: "$fee.amount" }, count: { $sum: 1 } } }]),
-            applicationTable.aggregate([...paidFeeRows(), { $match: { paidAt: { $gte: monthStart } } }, { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } }])
+            // what is still owed: each fee minus what was already paid of it (partial payments)
+            applicationTable.aggregate([{ $match: { "fee.status": { $in: FEE_DUE }, status: "approved" } }, { $group: { _id: null, total: { $sum: { $max: [0, { $subtract: [{ $ifNull: ["$fee.amount", 0] }, { $ifNull: ["$fee.paidAmount", 0] }] }] } }, count: { $sum: 1 } } }]),
+            applicationTable.aggregate([...paidFeeRows(), { $match: { paidAt: { $gte: monthStart() } } }, { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } }])
         ]);
         return res.json({
             success: true,
             data: rows,
             counts: Object.fromEntries(counts.map((c) => [c._id, c.count])),
             totals: {
-                collected: collected[0]?.total || 0,
-                outstanding: outstanding[0]?.total || 0, outstandingCount: outstanding[0]?.count || 0,
-                thisMonth: month[0]?.total || 0, thisMonthCount: month[0]?.count || 0
+                collected: roundMoney(collected[0]?.total),
+                outstanding: roundMoney(outstanding[0]?.total), outstandingCount: outstanding[0]?.count || 0,
+                thisMonth: roundMoney(month[0]?.total), thisMonthCount: month[0]?.count || 0
             }
         });
     } catch (error) {
@@ -349,11 +352,16 @@ const loadForAdmin = (id, statuses) => isId(id)
     ? applicationTable.findOne({ _id: id, "fee.status": { $in: statuses } }).populate("course", "title").populate("student", "email fullName firstName")
     : null;
 
-// PATCH /api/online/fees/:id  { decision: "approve" | "reject", note } — a mobile-money payment the student submitted
+// PATCH /api/online/fees/:id  { decision: "approve" | "reject", note, amountReceived? } — a mobile-money payment the student submitted.
+// amountReceived: what really arrived in the academy's mobile-money history (default: what the student said). Less than
+// the remaining fee is kept as a partial payment (the fee stays due); the student's own figure is kept as amountClaimed.
 export const review_fee = async (req, res) => {
     const { decision } = req.body;
     const note = text(req.body.note);
+    const typed = req.body.amountReceived;
+    const received = typed === undefined || typed === null || typed === "" ? null : roundMoney(typed);
     if (!["approve", "reject"].includes(decision)) return res.status(400).json({ success: false, message: "Decision must be approve or reject" });
+    if (decision === "approve" && received !== null && !(received > 0 && received <= 100000)) return res.status(400).json({ success: false, message: "Enter the amount that was received" });
     if (decision === "reject" && !note) return res.status(400).json({ success: false, message: "Tell the student why the payment could not be confirmed" });
     try {
         const application = await loadForAdmin(req.params.id, ["pending"]);
@@ -361,15 +369,26 @@ export const review_fee = async (req, res) => {
         const now = new Date();
         const review = { by: req.account._id, at: now, note: note || undefined };
         if (decision === "approve") {
-            const amountReceived = Number(application.fee.payment?.amountPaid || application.fee.amount - (application.fee.paidAmount || 0));
-            const before = { applicationId: application._id, code: application.code, student: application.student.fullName, course: application.course.title, status: application.fee.status, amount: application.fee.amount, paidAmount: application.fee.paidAmount || 0 };
-            application.set({ "fee.status": "paid", "fee.paidAt": now, "fee.review": review });
-            application.fee.paidAmount = (application.fee.paidAmount || 0) + amountReceived;
-            application.fee.payments.push({ amount: amountReceived, method: application.fee.payment?.method, paidAt: now, reference: application.fee.payment?.transactionId, recordedBy: req.account._id });
+            const claimed = roundMoney(application.fee.payment?.amountPaid || application.fee.amount - (application.fee.paidAmount || 0));
+            const amountReceived = received ?? claimed;
+            const oldPaid = roundMoney(application.fee.paidAmount);
+            const totalPaid = dollars(cents(oldPaid) + cents(amountReceived));
+            const fullyPaid = cents(totalPaid) >= cents(application.fee.amount);
+            const before = { applicationId: application._id, code: application.code, student: application.student.fullName, course: application.course.title, status: application.fee.status, amount: application.fee.amount, paidAmount: oldPaid };
+            const method = application.fee.payment?.method;
+            application.set({ "fee.status": fullyPaid ? "paid" : "unpaid", "fee.paidAt": fullyPaid ? now : undefined, "fee.review": review, "fee.paidAmount": totalPaid });
+            if (amountReceived !== claimed) application.set({ "fee.payment.amountClaimed": claimed, "fee.payment.amountPaid": amountReceived });
+            application.fee.payments.push({ amount: amountReceived, method, paidAt: now, reference: application.fee.payment?.transactionId, phone: application.fee.payment?.phone, sentAt: application.fee.payment?.paidAt, recordedBy: req.account._id });
+            if (!fullyPaid) application.set({ "fee.submittedAt": undefined });
             await application.save();
-            await financeAuditTable.create({ action: "updated", actor: req.account._id, before, after: { ...before, status: "paid", paidAmount: application.fee.paidAmount, method: application.fee.payment?.method } });
-            announcePaid(application, `via ${FEE_METHOD_NAMES[application.fee.payment?.method] || "mobile money"}`);
-            return res.json({ success: true, message: `Fee confirmed; ${application.student.fullName}'s classroom is open` });
+            await financeAuditTable.create({ action: "updated", actor: req.account._id, before, after: { ...before, status: application.fee.status, paidAmount: totalPaid, amountReceived, ...(amountReceived !== claimed && { amountClaimed: claimed }), method } });
+            if (fullyPaid) {
+                announcePaid(application, `via ${FEE_METHOD_NAMES[method] || "mobile money"}`);
+                return res.json({ success: true, message: `Fee confirmed; ${application.student.fullName}'s classroom is open` });
+            }
+            const left = dollars(cents(application.fee.amount) - cents(totalPaid));
+            inform(application.student._id, { type: "payment", title: `Partial course fee received: ${application.course.title}`, body: `${money(amountReceived)} received. Remaining balance: ${money(left)}.`, link: payLink(application) });
+            return res.json({ success: true, message: `${money(amountReceived)} confirmed as a partial payment; ${money(left)} remains due` });
         }
         const claim = application.fee.payment ? describePayment(application.fee.payment) : "";
         application.set({ "fee.status": "unpaid", "fee.review": review, "fee.payment": undefined, "fee.submittedAt": undefined });
@@ -415,6 +434,43 @@ export const record_fee = async (req, res) => {
         if (fullyPaid) announcePaid(application, `recorded by the academy (${FEE_METHOD_NAMES[method]})`);
         else inform(application.student._id, { type: "payment", title: `Partial course fee recorded: ${application.course.title}`, body: `${money(amount)} received. Remaining balance: ${money(application.fee.amount - totalPaid)}.`, link: payLink(application) });
         return res.json({ success: true, message: fullyPaid ? `${money(amount)} recorded; ${application.student.fullName}'s classroom is open` : `${money(amount)} recorded; ${money(application.fee.amount - totalPaid)} remains due` });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// POST /api/online/fees/:id/refund  { amount, method, reason } — money given back for this month's fee (outside the site:
+// mobile money, cash, the WaafiPay dashboard for cards). What was paid goes down by it, so a refunded month is due again
+// and the classroom locks until it is paid; Finance shows the refund as an expense on its day.
+const REFUND_METHODS = ["evc", "merchant", "zaad", "sahal", "edahab", "card", "cash", "bank", "other"];
+export const refund_fee = async (req, res) => {
+    const amount = roundMoney(req.body.amount);
+    const reason = text(req.body.reason, 300);
+    const method = REFUND_METHODS.includes(req.body.method) ? req.body.method : null;
+    if (reason.length < 3) return res.status(400).json({ success: false, message: "Write the reason for the refund" });
+    if (!method) return res.status(400).json({ success: false, message: "Choose how the money was given back" });
+    try {
+        const application = await loadForAdmin(req.params.id, ["paid", "unpaid", "pending"]);
+        if (!application) return res.status(404).json({ success: false, message: "No course fee with this ID" });
+        const paid = roundMoney(application.fee.paidAmount);
+        if (!(amount > 0) || cents(amount) > cents(paid)) return res.status(400).json({ success: false, message: `The refund must be more than $0 and at most what was paid for this month (${money(paid)})` });
+        const now = new Date();
+        const before = { applicationId: application._id, code: application.code, student: application.student.fullName, course: application.course.title, status: application.fee.status, amount: application.fee.amount, paidAmount: paid };
+        const left = dollars(cents(paid) - cents(amount));
+        application.fee.refunds.push({ amount, method, reason, at: now, by: req.account._id });
+        application.set({ "fee.paidAmount": left });
+        if (application.fee.status === "paid" && cents(left) < cents(application.fee.amount)) application.set({ "fee.status": "unpaid", "fee.paidAt": undefined, "fee.submittedAt": undefined });
+        await application.save();
+        await financeAuditTable.create({ action: "updated", actor: req.account._id, before, after: { ...before, status: application.fee.status, paidAmount: left, refund: amount, method }, reason });
+        const title = application.course.title;
+        inform(application.student._id, { type: "payment", title: `Refund of ${money(amount)}: ${title}`, body: reason, link: payLink(application) });
+        if (onlineSettings().notifications.emailStudents) notify(application.student.email, `Your refund for ${title}`, [
+            `Hello ${application.student.fullName || application.student.firstName},`, "",
+            `We have refunded ${money(amount)} of your course fee for ${title}${method === "card" ? " to your card" : ""}.`,
+            `Reason: ${reason}`,
+            ...(application.fee.status === "unpaid" ? ["", `The fee for this month is due again (${money(dollars(cents(application.fee.amount) - cents(left)))}).`] : [])
+        ]);
+        return res.json({ success: true, message: `Refund of ${money(amount)} recorded` });
     } catch (error) {
         return serverError(res, error);
     }

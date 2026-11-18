@@ -54,7 +54,7 @@ const AdminSignUp = ({ config, onDone }) => {
             render: () => (
                 <>
                     <Alert type="info">{t("Admin accounts are by invitation only. Ask a super admin for an invitation code.")}</Alert>
-                    <TextField label={t("Admin invitation code")} required placeholder={t("ADM-XXXX-XXXX")} autoComplete="off"
+                    <TextField label={t("Admin invitation code")} required placeholder={t("ADM-XXXX-XXXX-XXXX-XXXX")} autoComplete="off"
                         {...field("inviteCode")} onChange={(e) => form.set("inviteCode", e.target.value.toUpperCase())} />
                 </>
             )

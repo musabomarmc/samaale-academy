@@ -10,6 +10,8 @@
 import { spawn } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
+import fs from "fs";
+import os from "os";
 import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 
@@ -25,6 +27,8 @@ export const startApp = async (name, env = {}, seed) => {
     const dbUri = `${MONGO}/samaale-test-${name}-${process.pid}`;
     const base = `http://localhost:${port}`;
     let output = "";
+    // Uploads and private videos go to throwaway folders, never to the real back-end/uploads or video storage
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `samaale-files-${name}-`));
     const connection = await mongoose.createConnection(dbUri).asPromise();
     await connection.dropDatabase();
     if (seed) await seed(connection);
@@ -39,6 +43,7 @@ export const startApp = async (name, env = {}, seed) => {
             EMAIL: "", EMAIL_PASSWORD: "", SMTP_HOST: "", GEMINI_API_KEY: "",
             WAAFIPAY_MERCHANT_UID: "", WAAFIPAY_STORE_ID: "", WAAFIPAY_HPP_KEY: "",
             APP_URL: "http://localhost:5173",
+            UPLOAD_DIR: path.join(scratch, "uploads"), VIDEO_STORAGE_DIR: path.join(scratch, "videos"),
             ...env
         },
         stdio: ["ignore", "pipe", "pipe"]
@@ -101,10 +106,24 @@ export const startApp = async (name, env = {}, seed) => {
     };
 
     const stop = async () => {
-        server.kill();
+        // wait until the server has really exited: dropping the database while it still writes would leave it behind
+        if (server.exitCode === null) {
+            const exited = new Promise((resolve) => server.once("exit", resolve));
+            server.kill();
+            await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+        }
         await connection.dropDatabase().catch(() => {});
+        // index builds the server started just before it stopped finish inside MongoDB and recreate empty collections:
+        // drop once more after they have landed
+        for (let quiet = 0, i = 0; quiet < 3 && i < 15; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            const back = await connection.db.listCollections().toArray().catch(() => []);
+            if (back.length) { quiet = 0; await connection.dropDatabase().catch(() => {}); } else quiet++;
+        }
         await connection.close().catch(() => {});
+        // the stopped server may hold a file a moment longer on Windows: retry, never fail the test over it
+        try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left in the temp folder */ }
     };
 
-    return { base, call, db: connection, createUser, signIn, signInAdmin, stop, output: () => output };
+    return { base, call, db: connection, createUser, signIn, signInAdmin, stop, output: () => output, pid: server.pid };
 };

@@ -126,12 +126,18 @@ await loadOnlineSettings();
 await loadSelfPacedCourses();
 // Plan reminders, the monthly report notice, course-fee reminders and upload clean-up (every hour)
 startOnlineJobs();
-const server = app.listen(port, () => {
-    console.log(`the server is running on http://localhost:${port}${PRODUCTION ? " (production)" : ""}`);
+// HOST=127.0.0.1 behind nginx on a VPS: only nginx (https, limits) can reach the app, never the internet directly.
+// Empty: every network address (needed on Render / Railway, where the host proxy connects from outside).
+const host = process.env.HOST || undefined;
+const server = app.listen(port, host, () => {
+    console.log(`the server is running on http://${host || "localhost"}:${port}${PRODUCTION ? " (production)" : ""}`);
 });
 // Lesson videos and materials can be several GB: on a slow connection the upload takes longer than Node's default
 // 5-minute limit for one request, so that limit is turned off (headers must still arrive within the default 60 s)
 server.requestTimeout = 0;
+// …but a connection that sends nothing at all for 2 minutes is closed, so half-sent requests cannot pile up and tie the
+// server up (a real upload keeps sending, a playing video keeps receiving). IDLE_TIMEOUT_MS in .env changes it.
+server.timeout = Number(process.env.IDLE_TIMEOUT_MS) || 2 * 60 * 1000;
 // Our own live classes (WebSocket at /ws/live, video through the built-in media server)
 attachLiveServer(server);
 

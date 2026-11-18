@@ -18,7 +18,12 @@ router.use((req, res, next) => {
 router.use(textFields("email", "identifier", "username", "role", "code", "otp", "password", "confirmPassword", "currentPassword", "newPassword", "twoFactorToken", "inviteCode", "token"));
 
 // Limits on repeated attempts (password guessing, sending many codes, guessing invitation codes)
-const sendCode = rateLimit("send-code", { max: 5, windowMinutes: 15 });
+// Codes by email: 5 per address + email, and at most 60 an hour from one address in all, so nobody can use the site to
+// flood many inboxes (generous: students on one mobile network often share an address)
+const sendCode = [
+    rateLimit("send-code", { max: 5, windowMinutes: 15 }),
+    rateLimit("send-code-address", { max: 60, windowMinutes: 60, key: byAddress })
+];
 const checkCode = rateLimit("check-code", { max: 15, windowMinutes: 15 });
 const signInLimits = [
     rateLimit("sign-in", { max: 10, windowMinutes: 15 }),

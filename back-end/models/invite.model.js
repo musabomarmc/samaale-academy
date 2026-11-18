@@ -1,6 +1,6 @@
 import mongoose from "mongoose"
 
-// Single-use codes required to request an admin account (format: ADM-XXXX-XXXX)
+// Single-use codes required to request an admin account (format: ADM-XXXX-XXXX-XXXX-XXXX; older ADM-XXXX-XXXX codes still work)
 const inviteSchema = new mongoose.Schema(
     {
         code: {

@@ -147,8 +147,17 @@ const VideoPlayer = (
                 return;
             } catch { /* refused: try the next way */ }
         }
-        if (video?.webkitEnterFullscreen && video.webkitSupportsFullscreen !== false) {
-            try { video.webkitEnterFullscreen(); return; } catch { /* not allowed */ }
+        if (!enter && video?.webkitEnterFullscreen) {
+            try {
+                const opened = new Promise((resolve) => {
+                    const done = (ok) => { video.removeEventListener("webkitbeginfullscreen", onBegin); resolve(ok); };
+                    const onBegin = () => done(true);
+                    video.addEventListener("webkitbeginfullscreen", onBegin);
+                    setTimeout(() => done(Boolean(video.webkitDisplayingFullscreen)), 1200);
+                });
+                video.webkitEnterFullscreen();
+                if (await opened) return;
+            } catch { /* not allowed */ }
         }
         setIsPageFull(true);
         if (isTouchScreen()) lockLandscape();
@@ -164,8 +173,8 @@ const VideoPlayer = (
             tabIndex={-1}
             onPointerMove={(e) => e.pointerType === "mouse" && wake()}
             onMouseLeave={() => isPlaying && !speedOpen && setShown(false)}
-            className={`relative select-none overflow-hidden bg-slate-950 shadow-lg outline-none [touch-action:manipulation] focus:ring-2 focus:ring-(--solid)/50 dark:bg-black
-                ${isPageFull ? "fixed inset-0 z-[1000] flex h-dvh w-screen items-center justify-center rounded-none" : isFullscreen ? "flex h-full w-full items-center justify-center rounded-none" : "rounded-2xl"}
+            className={`select-none overflow-hidden bg-slate-950 shadow-lg outline-none [touch-action:manipulation] focus:ring-2 focus:ring-(--solid)/50 dark:bg-black
+                ${isPageFull ? "fixed inset-0 z-[1000] flex h-dvh w-screen items-center justify-center rounded-none" : isFullscreen ? "relative flex h-full w-full items-center justify-center rounded-none" : "relative rounded-2xl"}
                 ${visible ? "" : "cursor-none"}`}
         >
             {src ? (
@@ -197,13 +206,13 @@ const VideoPlayer = (
                     />
 
                     {/* Phones: big rewind / play / forward buttons in the middle */}
-                    <div className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-8 transition-opacity duration-200 sm:gap-10 ${visible ? "opacity-100" : "opacity-0"}`}>
+                    <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-8 transition-opacity duration-200 sm:gap-10 ${full ? "bottom-24" : "bottom-[4.75rem]"} sm:bottom-0 ${visible ? "opacity-100" : "opacity-0"}`}>
                         <button type="button" onClick={() => { onSkip(-10); wake(); }} aria-label={t("Rewind 10 seconds")} tabIndex={visible ? 0 : -1}
                             className={`inline-flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95 sm:hidden ${visible ? "pointer-events-auto" : ""}`}>
                             <RotateCcw size={22} />
                         </button>
                         <button type="button" onClick={play} aria-label={isPlaying ? t("Pause video") : t("Play video")} tabIndex={visible ? 0 : -1}
-                            className={`inline-flex h-16 w-16 items-center justify-center rounded-full bg-(--solid) text-(--on-solid) shadow-xl transition active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]
+                            className={`inline-flex h-14 w-14 items-center justify-center rounded-full bg-(--solid) text-(--on-solid) shadow-xl transition active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]
                                 ${visible ? "pointer-events-auto" : ""} ${isPlaying ? "sm:hidden" : ""}`}>
                             {isPlaying ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
                         </button>
@@ -217,10 +226,10 @@ const VideoPlayer = (
                     <div
                         onPointerDown={wake}
                         className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/55 to-transparent pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-10 transition-opacity duration-200 sm:pb-3 ${full ? "sm:pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1rem,env(safe-area-inset-right))]" : "sm:pl-4 sm:pr-4"}
-                            ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+                            pointer-events-none ${visible ? "opacity-100" : "opacity-0"}`}
                     >
                         {/* progress: a tall invisible touch area around a thin bar (played / loaded / rest) */}
-                        <div className="relative flex h-7 items-center px-1">
+                        <div className={`relative flex h-7 items-center px-1 ${visible ? "pointer-events-auto" : ""}`}>
                             <div className="pointer-events-none absolute inset-x-1 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/25">
                                 <div className="absolute inset-y-0 left-0 bg-white/35" style={{ width: `${buffered}%` }} />
                                 <div className="absolute inset-y-0 left-0 bg-(--solid)" style={{ width: `${progress}%` }} />
@@ -236,15 +245,15 @@ const VideoPlayer = (
                             />
                         </div>
 
-                        <div className="mt-0.5 flex items-center gap-0.5 sm:gap-1.5">
+                        <div className={`mt-0.5 flex items-center gap-0.5 sm:gap-1.5 ${visible ? "pointer-events-auto" : ""}`}>
                             <button type="button" onClick={play} aria-label={isPlaying ? t("Pause video") : t("Play video")} tabIndex={visible ? 0 : -1}
                                 className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-(--solid) text-(--on-solid) shadow transition hover:brightness-110 sm:inline-flex">
                                 {isPlaying ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
                             </button>
-                            <button type="button" onClick={() => { onSkip(-10); wake(); }} aria-label={t("Rewind 10 seconds")} tabIndex={visible ? 0 : -1} className={`${ICON_BUTTON} hidden sm:inline-flex`}>
+                            <button type="button" onClick={() => { onSkip(-10); wake(); }} aria-label={t("Rewind 10 seconds")} tabIndex={visible ? 0 : -1} className={`${ICON_BUTTON} max-sm:hidden`}>
                                 <RotateCcw size={16} />
                             </button>
-                            <button type="button" onClick={() => { onSkip(10); wake(); }} aria-label={t("Forward 10 seconds")} tabIndex={visible ? 0 : -1} className={`${ICON_BUTTON} hidden sm:inline-flex`}>
+                            <button type="button" onClick={() => { onSkip(10); wake(); }} aria-label={t("Forward 10 seconds")} tabIndex={visible ? 0 : -1} className={`${ICON_BUTTON} max-sm:hidden`}>
                                 <RotateCw size={16} />
                             </button>
 

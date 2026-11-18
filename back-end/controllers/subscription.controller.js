@@ -12,9 +12,10 @@ import { ownedCourses, ownsCourse, shapePurchase, reviewPurchase } from "./cours
 import transporter from "../config/email.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { cardPaymentsEnabled, startCardPayment, cardPaymentResult, WaafiPayError } from "../config/waafipay.js";
-import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime } from "../utils/payments.js";
+import { readPaymentClaim, paymentAlreadyClaimed, ALREADY_CLAIMED, describePayment, somaliTime, receivedAmount } from "../utils/payments.js";
 import { COURSE_IDS } from "../config/academics.js";
 import { approvedVideo } from "./courseVideos.controller.js";
+import { recordLessonOpened } from "./progress.controller.js";
 import { staffCourse, countRealLessons } from "../utils/selfPacedCourses.js";
 import {
     plans, planById, paymentMethods, paymentMethodName, PAYMENT_ACCOUNT_NAME, COURSE_LESSONS, COURSE_NAMES, coursePrices, todayKey, nextResetAt
@@ -361,7 +362,11 @@ export const add_trial_course = async (req, res) => {
 // When the lesson may be opened, `video` is the address of its admin-approved uploaded video (or null).
 export const check_access = async (req, res) => {
     const { course, lessonId } = req.body;
-    const allow = async (extra = {}) => res.json({ success: true, allowed: true, video: await approvedVideo(course, lessonId), ...extra });
+    // An allowed lesson is recorded as opened: only then can it later be marked done (progress.controller.js)
+    const allow = async (extra = {}) => {
+        await recordLessonOpened(req.user.id, course, lessonId);
+        return res.json({ success: true, allowed: true, video: await approvedVideo(course, lessonId), ...extra });
+    };
     if (!LESSON_ID_RE.test(lessonId || "")) return res.status(400).json({ success: false, message: "Unknown course or lesson" });
     if (!COURSE_IDS.includes(course)) {
         // teachers and admins can preview a created course (and its videos) before it is published
@@ -572,7 +577,7 @@ export const activateSubscription = async (sub) => {
     return sub;
 };
 
-// PATCH /api/admin/payments/:id  { decision: "approve" | "reject", note? }
+// PATCH /api/admin/payments/:id  { decision: "approve" | "reject", note?, amountReceived? }
 export const review_payment = async (req, res) => {
     const { decision, note } = req.body;
     if (!["approve", "reject"].includes(decision)) {
@@ -588,6 +593,11 @@ export const review_payment = async (req, res) => {
         }
         const plan = planById(sub.plan);
         const auditBefore = { status: sub.status, plan: sub.plan, amount: sub.amount, method: sub.payment?.method };
+        if (decision === "approve") {
+            const received = receivedAmount(req.body.amountReceived, sub.payment?.amountPaid ?? sub.amount, sub.amount);
+            if (received.error) return res.status(400).json({ success: false, message: received.error });
+            if (received.corrected && sub.payment) { sub.payment.amountClaimed = sub.payment.amountPaid; sub.payment.amountPaid = received.amount; }
+        }
 
         sub.review = { reviewedBy: req.account._id, reviewedAt: new Date(), note: note?.trim() || undefined };
 

@@ -289,7 +289,8 @@ const onConnection = async (ws, req, account, classId) => {
         ws.on("message", async (raw) => {
             let message;
             try { message = JSON.parse(raw.toString()); } catch { return; }
-            const handler = handlers[message?.type];
+            // only the room's own message types (never inherited names such as "constructor")
+            const handler = typeof message?.type === "string" && Object.hasOwn(handlers, message.type) ? handlers[message.type] : null;
             if (!handler || typeof message.id !== "number") return;
             try {
                 const data = await handler(room, peer, message.data || {});

@@ -31,7 +31,14 @@ test("made-up lesson ids cannot be marked done, so they never earn a certificate
     await app.db.collection("progresses").updateOne({ user: student._id, course: slug }, { $set: { completedLessons: ["fake-1", "fake-2"] } }, { upsert: true }).catch(() => {});
     assert.equal((await app.call("POST", `/api/certificates/${slug}`, { cookie })).status, 400);
 
-    for (const id of lessonIds) assert.equal((await app.call("POST", `/api/progress/${slug}/lessons/${id}`, { cookie })).status, 200);
+    // marking real lessons done straight away is refused too: they must be opened (with access) and studied first
+    assert.equal((await app.call("POST", `/api/progress/${slug}/lessons/${lessonIds[0]}`, { cookie })).status, 403);
+    for (const id of lessonIds) {
+        assert.equal((await app.call("POST", "/api/subscription/access", { cookie, body: { course: slug, lessonId: id } })).data.allowed, true);
+        // as if the learner spent a minute on the lesson
+        await app.db.collection("progresses").updateOne({ user: student._id, course: slug }, { $set: { [`opened.${id}`]: new Date(Date.now() - 60000) } });
+        assert.equal((await app.call("POST", `/api/progress/${slug}/lessons/${id}`, { cookie })).status, 200);
+    }
     const cert = await app.call("POST", `/api/certificates/${slug}`, { cookie });
     assert.equal(cert.status, 201, JSON.stringify(cert.data));
 });

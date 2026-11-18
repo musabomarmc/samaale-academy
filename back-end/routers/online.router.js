@@ -23,7 +23,7 @@ import {
     list_notifications, read_notification, read_all_notifications, delete_notification, get_settings, update_settings, get_report, get_my_report, export_report
 } from "../controllers/onlineInsights.controller.js";
 import {
-    my_fee, submit_fee, cancel_fee, start_fee_card, verify_fee_card, list_fees, review_fee, record_fee, waive_fee, export_fees
+    my_fee, submit_fee, cancel_fee, start_fee_card, verify_fee_card, list_fees, review_fee, record_fee, waive_fee, export_fees, refund_fee
 } from "../controllers/onlineFees.controller.js";
 import {
     list_student_accountability, list_teacher_accountability, my_accountability, list_notes, add_note, acknowledge_note, delete_note
@@ -83,6 +83,7 @@ router.get("/fees", adminsFor("fees"), list_fees);
 router.patch("/fees/:id", adminsFor("fees"), review_fee);
 router.post("/fees/:id/record", adminsFor("fees"), record_fee);
 router.post("/fees/:id/waive", adminsFor("fees"), waive_fee);
+router.post("/fees/:id/refund", adminsFor("refunds"), refund_fee);
 router.get("/fees/:id", students, my_fee);
 router.post("/fees/:id/pay", students, submit_fee);
 router.delete("/fees/:id/pay", students, cancel_fee);

@@ -19,6 +19,13 @@ const progressSchema = new mongoose.Schema(
         lastLessonId: {
             type: String,
             default: null
+        },
+        // When the learner first opened each lesson through the access check (subscription.controller.js → check_access).
+        // A lesson can only be marked done after it was opened there and enough time has passed (progress.controller.js).
+        opened: {
+            type: Map,
+            of: Date,
+            default: undefined
         }
     },
     {

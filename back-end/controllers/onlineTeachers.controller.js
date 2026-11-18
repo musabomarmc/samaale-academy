@@ -439,13 +439,20 @@ export const save_teacher_payment = async (req, res) => {
         const teacher = await loadTeacher(teacherId);
         if (!teacher) return res.status(404).json({ success: false, message: "Teacher not found" });
         const before = await teacherPaymentTable.findOne({ teacher: teacher._id, month }).lean();
-        const breakdown = (await payFor([teacher.toObject()], month))[String(teacher._id)];
+        // A salary already paid is in the books: changing its amount or taking back "paid" needs a reason (kept in the audit trail)
+        const reason = text(req.body.reason, 300);
+        const roundedAmount = Math.round(amount * 100) / 100;
+        if (before?.status === "paid" && (status !== "paid" || Math.round(before.amount * 100) !== Math.round(roundedAmount * 100)) && reason.length < 3) {
+            return res.status(400).json({ success: false, needsReason: true, message: "This salary is already paid. Write why its amount or status is being changed." });
+        }
+        // the month's breakdown is kept as it was when the salary was paid
+        const breakdown = before?.status === "paid" && before.breakdown ? before.breakdown : (await payFor([teacher.toObject()], month))[String(teacher._id)];
         const record = await teacherPaymentTable.findOneAndUpdate(
             { teacher: teacher._id, month },
-            { amount, breakdown, status, method: status === "paid" ? method : method || "", reference, paidAt, note: text(req.body.note, 500), recordedBy: req.account._id },
+            { amount: roundedAmount, breakdown, status, method: status === "paid" ? method : method || "", reference, paidAt, note: text(req.body.note, 500), recordedBy: req.account._id },
             { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
         );
-        await financeAuditTable.create({ transaction: record._id, action: before ? "updated" : "created", actor: req.account._id, before, after: record.toObject() });
+        await financeAuditTable.create({ transaction: record._id, action: before ? "updated" : "created", actor: req.account._id, before, after: record.toObject(), reason: reason || undefined });
         const label = monthName(month);
         const emailTeachers = onlineSettings().notifications.emailTeachers;
         if (status === "paid" && before?.status !== "paid") {
@@ -489,12 +496,14 @@ export const generate_payroll = async (req, res) => {
     }
 };
 
-// DELETE /api/online/teacher-payments/:id
+// DELETE /api/online/teacher-payments/:id  { reason } — a reason is needed for a salary already paid (it is in the books)
 export const delete_teacher_payment = async (req, res) => {
     try {
         const record = isId(req.params.id) ? await teacherPaymentTable.findById(req.params.id) : null;
         if (!record) return res.status(404).json({ success: false, message: "Payment record not found" });
-        await financeAuditTable.create({ transaction: record._id, action: "deleted", actor: req.account._id, before: record.toObject() });
+        const reason = text(req.body?.reason, 300);
+        if (record.status === "paid" && reason.length < 3) return res.status(400).json({ success: false, needsReason: true, message: "This salary is already paid. Write why the record is being deleted." });
+        await financeAuditTable.create({ transaction: record._id, action: "deleted", actor: req.account._id, before: record.toObject(), reason: reason || undefined });
         await record.deleteOne();
         return res.json({ success: true, message: "Payment record deleted" });
     } catch (error) {

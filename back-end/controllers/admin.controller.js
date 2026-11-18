@@ -129,7 +129,8 @@ export const create_invite = async (req, res) => {
     const part = () => crypto.randomBytes(2).toString("hex").toUpperCase();
     try {
         const invite = await inviteTable.create({
-            code: `ADM-${part()}-${part()}`,
+            // 64 random bits: cannot be guessed, even by many computers trying at once for the 7 days it is valid
+            code: `ADM-${part()}-${part()}-${part()}-${part()}`,
             createdBy: req.account._id,
             expiresAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000)
         });

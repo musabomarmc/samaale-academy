@@ -6,7 +6,7 @@ import { list_payments, review_payment } from "../controllers/subscription.contr
 import { get_legal_admin, update_legal } from "../controllers/legal.controller.js";
 import { admin_list, admin_create, admin_update, admin_delete } from "../controllers/ads.controller.js";
 import { list_discounts, create_discount, update_discount, delete_discount, refund_payment } from "../controllers/billingAdmin.controller.js";
-import { finance_report, finance_create, finance_update, finance_delete, finance_audit, finance_set_balance } from "../controllers/finance.controller.js";
+import { finance_report, finance_create, finance_update, finance_delete, finance_audit, finance_set_balance, finance_find_students, finance_student_statement } from "../controllers/finance.controller.js";
 import { verifyToken, requireAdmin, requireSuperAdmin, requireArea } from "../middleware/auth.middleware.js";
 import { loadRbac } from "../utils/rbac.js";
 const router = Router();
@@ -54,6 +54,8 @@ router.patch("/discounts/:id", update_discount);
 router.delete("/discounts/:id", delete_discount);
 router.get("/finance", finance_report);
 router.get("/finance/audit", finance_audit);
+router.get("/finance/students", finance_find_students);
+router.get("/finance/students/:id", finance_student_statement);
 router.put("/finance/balance", finance_set_balance);
 router.post("/finance/transactions", finance_create);
 router.put("/finance/transactions/:id", finance_update);

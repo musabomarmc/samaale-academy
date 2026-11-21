@@ -183,10 +183,10 @@ export const BASE_TRIAL = { days: BASE_PLANS[0].days, dailyVideoLimit: BASE_PLAN
 // A method without a number is not offered. Admins switch each one on or off in Online → Settings.
 const BUILT_IN_METHODS = [
     { id: "evc", name: "EVC Plus", provider: "Hormuud Telecom", number: "0612285780" },
-    { id: "merchant", name: "EVC Plus Merchant", provider: "Hormuud Telecom", number: "612870" },
-    { id: "zaad", name: "Zaad", provider: "Telesom", number: "636773" },
-    { id: "sahal", name: "Sahal", provider: "Golis Telecom", number: "60707290" },
-    { id: "edahab", name: "eDahab", provider: "Somtel", number: "62285780" }
+    // { id: "merchant", name: "EVC Plus Merchant", provider: "Hormuud Telecom", number: "612870" },
+    // { id: "zaad", name: "Zaad", provider: "Telesom", number: "636773" },
+    // { id: "sahal", name: "Sahal", provider: "Golis Telecom", number: "60707290" },
+    // { id: "edahab", name: "eDahab", provider: "Somtel", number: "62285780" }
 ];
 const PAYMENT_ID_RE = /^[a-z0-9_]{2,20}$/;
 const env = (id, key) => String(process.env[`PAYMENT_${id.toUpperCase()}_${key}`] || "").trim();

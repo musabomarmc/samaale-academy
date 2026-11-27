@@ -7,6 +7,7 @@ import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, GROUPS, inputClass, rateTone } from "./onlineKit.jsx";
 import CourseBackLink from "./components/CourseBackLink.jsx";
 import { useT } from "../i18n/online.js";
+import ExportLink from "../components/ExportLink.jsx";
 
 // Online → Students: every enrolled (or applying) student, in groups
 const Students = () => {
@@ -52,8 +53,8 @@ const Students = () => {
                     <h1 className="mt-1 text-3xl font-extrabold text-gray-900 dark:text-white">{t("Students")}</h1>
                     <p className="mt-1 text-gray-500 dark:text-gray-400">{user?.role === "admin" ? t("Every student in the online courses.") : t("Students in your courses.")}</p>
                 </div>
-                <a href={`/api/online/students/export.csv${query ? `?${query}` : ""}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <Download className="h-4 w-4" /> {t("Export to Excel (CSV)")}</a>
+                <ExportLink href={`/api/online/students/export.csv${query ? `?${query}` : ""}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
+                    <Download className="h-4 w-4" /> {t("Export to Excel (CSV)")}</ExportLink>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">

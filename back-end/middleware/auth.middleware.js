@@ -4,6 +4,7 @@ import sessionTable from "../models/session.model.js";
 import { REVOKED_MESSAGES, inactiveDays } from "../utils/sessions.js";
 import { serverError } from "../utils/http.js";
 import { adminCan } from "../config/adminAccess.js";
+import { deniedAccess } from "../utils/audit.js";
 
 const readCookie = (req, name) => {
     const cookies = req.headers.cookie?.split(";") || [];
@@ -102,6 +103,7 @@ export const verifyToken = async (req, res, next) => {
 
         req.user = payload;
         req.sessionId = payload.sid;
+        req.authSession = session;
         next();
     } catch (error) {
         return serverError(res, error);
@@ -124,6 +126,7 @@ export const requireAdmin = async (req, res, next) => {
     try {
         const user = await userTable.findById(req.user.id);
         if (!user || user.role !== "admin" || user.status !== "active") {
+            deniedAccess(req, "not_admin");
             return res.status(403).json({
                 success: false,
                 message: "Admins only"
@@ -140,12 +143,14 @@ export const requireAdmin = async (req, res, next) => {
 // level; other roles pass, because their own route checks already decide what they may do.
 export const requireArea = (area) => (req, res, next) => {
     if (req.account?.role !== "admin" || adminCan(req.account, area)) return next();
+    deniedAccess(req, `admin_level:${area}`);
     return res.status(403).json({ success: false, code: "ACCESS_LEVEL", message: "Your admin access level does not include this part" });
 };
 
 // Use after requireAdmin
 export const requireSuperAdmin = (req, res, next) => {
     if (req.account?.admin?.accessLevel !== "super_admin") {
+        deniedAccess(req, "not_super_admin");
         return res.status(403).json({
             success: false,
             message: "Super admins only"
@@ -154,11 +159,15 @@ export const requireSuperAdmin = (req, res, next) => {
     next();
 };
 
-// Teachers work on one side of the academy: "online" (live courses, students, attendance, salaries) or "offline"
-// (self-paced courses and their videos). Use after requireRoles: admins pass, a teacher only on their own side.
-export const programOf = (account) => (account?.teacher?.program === "offline" ? "offline" : "online");
+// Teachers work on "online" (live courses, students, attendance, salaries), "offline" (self-paced courses and their
+// videos) or "both". Use after requireRoles: admins pass, a teacher only on a side they teach.
+export const programOf = (account) => (["offline", "both"].includes(account?.teacher?.program) ? account.teacher.program : "online");
+export const teachesIn = (account, side) => ["both", side].includes(programOf(account));
+// The database filter for teachers of one side ("teacher.program" unset means online)
+export const programFilter = (side) => (side === "offline" ? { $in: ["offline", "both"] } : { $ne: "offline" });
 export const requireProgram = (program) => (req, res, next) => {
-    if (req.account?.role === "teacher" && programOf(req.account) !== program) {
+    if (req.account?.role === "teacher" && !teachesIn(req.account, program)) {
+        deniedAccess(req, `program:${program}`);
         return res.status(403).json({
             success: false,
             message: program === "online" ? "This part is for online teachers" : "This part is for offline teachers"
@@ -172,6 +181,7 @@ export const requireRoles = (...roles) => async (req, res, next) => {
     try {
         const user = await userTable.findById(req.user.id);
         if (!user || !roles.includes(user.role) || user.status !== "active") {
+            deniedAccess(req, "role");
             return res.status(403).json({ success: false, message: "You do not have access to this page" });
         }
         req.account = user;
@@ -179,4 +189,15 @@ export const requireRoles = (...roles) => async (req, res, next) => {
     } catch (error) {
         return serverError(res, error);
     }
+};
+
+// Risky actions (roles, admin levels, suspensions, permissions, exports, deletions, security settings) need the
+// password typed on this device within the last REAUTH_MINUTES (default 15). Signing in counts; after that the
+// website asks for the password again (POST /api/auth/confirm-password) and repeats the action.
+// Use after verifyToken.
+export const REAUTH_MINUTES = () => Math.max(1, Number(process.env.REAUTH_MINUTES) || 15);
+export const requireRecentAuth = (req, res, next) => {
+    const at = req.authSession?.reauthAt || req.authSession?.createdAt;
+    if (at && Date.now() - new Date(at).getTime() < REAUTH_MINUTES() * 60 * 1000) return next();
+    return res.status(403).json({ success: false, code: "REAUTH_REQUIRED", message: "For your security, enter your password again to continue" });
 };

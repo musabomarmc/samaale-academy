@@ -199,6 +199,7 @@ export const lockedMinutes = async (identifier) => {
     }
 };
 
+// Resolves true when this failure locked the account name
 export const recordLoginFailure = async (identifier) => {
     try {
         const failures = await hit(failKey(identifier), LOCKOUT.windowMinutes * 60 * 1000);
@@ -209,10 +210,12 @@ export const recordLoginFailure = async (identifier) => {
                 { upsert: true }
             );
             await limits().deleteOne({ _id: failKey(identifier) });
+            return true;
         }
     } catch (error) {
         console.error("Could not record a failed sign-in:", error.message);
     }
+    return false;
 };
 
 export const clearLoginFailures = (identifier) =>

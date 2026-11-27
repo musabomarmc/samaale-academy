@@ -98,6 +98,19 @@ export const performanceOf = async (teacherIds) => {
 // The courses in a request: plain ids (paid by the monthly salary unless already set) or { course, type, amount }
 const courseTerms = (list) => (Array.isArray(list) ? list : []).map((c) => (typeof c === "string" ? { course: c, type: "salary" } : c));
 
+// One teacher per course: the courses in `ids` that another teacher already teaches (or that were deleted) → the
+// message to show, or null when all are free. Courses this teacher already teaches are kept as they are.
+const takenCourses = async (ids, teacherId) => {
+    if (!ids.length) return null;
+    const busy = await onlineCourseTable.find({ _id: { $in: ids }, teachers: { $ne: teacherId }, $or: [{ "deleted.at": { $ne: null } }, { "teachers.0": { $exists: true } }] }, "title teachers deleted")
+        .populate("teachers", "fullName").lean();
+    if (!busy.length) return null;
+    const gone = busy.filter((c) => c.deleted?.at);
+    if (gone.length) return `${gone.map((c) => c.title).join(", ")} was deleted`;
+    const lines = busy.map((c) => `${c.title} (taught by ${c.teachers.filter((t) => String(t._id) !== String(teacherId)).map((t) => t.fullName).join(", ") || "another teacher"})`);
+    return `A course has one teacher. Already taken: ${lines.join("; ")}. To change a course's teacher, open it in Online → Courses and choose the new teacher.`;
+};
+
 // Online teachers only: offline teachers are managed in Offline → Offline teachers
 const loadTeacher = (id) => (isId(id) ? userTable.findOne({ _id: id, role: "teacher", "teacher.program": { $ne: "offline" } }) : null);
 
@@ -150,6 +163,8 @@ export const create_teacher = async (req, res) => {
     if (error) return res.status(400).json({ success: false, message: error });
     try {
         if (await userTable.exists({ email })) return res.status(409).json({ success: false, message: "An account with this email already exists" });
+        const taken = await takenCourses(terms.map((p) => p.course), null);
+        if (taken) return res.status(409).json({ success: false, message: taken });
         const [firstName, ...rest] = fullName.split(/\s+/);
         // A readable temporary password the teacher changes after signing in
         const password = `Sa-${crypto.randomBytes(6).toString("base64url")}${crypto.randomInt(10, 100)}`;
@@ -201,7 +216,7 @@ export const teacher_profile = async (req, res) => {
             applicationTable.find({ course: { $in: courseIds }, "feedback.rating": { $gte: 1 } }, "feedback course student")
                 .sort({ "feedback.at": -1 }).limit(20).populate("course", "title").populate("student", "fullName avatar").lean(),
             teacherPaymentTable.find({ teacher: teacher._id }).sort({ month: -1 }).limit(24).populate("recordedBy", "fullName").lean(),
-            onlineCourseTable.find({}, "title availability published price").sort({ title: 1 }).lean()
+            onlineCourseTable.find({ "deleted.at": null }, "title availability published price").sort({ title: 1 }).lean()
         ]);
         return res.json({
             success: true,
@@ -260,6 +275,8 @@ export const assign_courses = async (req, res) => {
             return kept ? { course: kept.course, type: kept.type, amount: kept.amount } : p;
         });
         if (teacher.status !== "active" && ids.length) return res.status(400).json({ success: false, message: "Reactivate the teacher before assigning courses" });
+        const taken = await takenCourses(ids, teacher._id);
+        if (taken) return res.status(409).json({ success: false, message: taken });
         const before = await onlineCourseTable.find({ teachers: teacher._id }, "_id").lean();
         await onlineCourseTable.updateMany({ teachers: teacher._id, _id: { $nin: ids } }, { $pull: { teachers: teacher._id } });
         await onlineCourseTable.updateMany({ _id: { $in: ids } }, { $addToSet: { teachers: teacher._id } });

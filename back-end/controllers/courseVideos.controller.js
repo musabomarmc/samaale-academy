@@ -5,7 +5,8 @@ import coursePurchaseTable from "../models/coursePurchase.model.js";
 import subscriptionTable from "../models/subscription.model.js";
 import videoViewTable from "../models/videoView.model.js";
 import { COURSE_IDS } from "../config/academics.js";
-import { staffCourse } from "../utils/selfPacedCourses.js";
+import offlineCourseTable from "../models/offlineCourse.model.js";
+import { staffCourse, ownsCourse, ownedCourseSlugs } from "../utils/selfPacedCourses.js";
 import { COURSE_NAMES, coursePrices, planById, todayKey } from "../config/plans.js";
 import { COURSE_VIDEO_DIR, VIDEO_RE } from "../config/upload.js";
 import { videoSeconds } from "../utils/videoDuration.js";
@@ -112,7 +113,8 @@ export const lessons_with_video = async (req, res) => {
     }
 };
 
-// GET /api/course-videos/video/:filename — approved videos require the same course access as opening a lesson.
+// GET /api/course-videos/video/:filename — admins; a teacher for their own uploads and their own courses' videos;
+// everyone else (other teachers too) only an approved video, with the same course access as opening a lesson.
 export const stream_course_video = async (req, res) => {
     const filename = String(req.params.filename || "");
     if (!VIDEO_RE.test(filename)) return res.status(404).json({ success: false, message: "Video not found" });
@@ -124,7 +126,8 @@ export const stream_course_video = async (req, res) => {
 
         const admin = req.account.role === "admin";
         const teacher = req.account.role === "teacher" && (
-            video.status === "approved" || String(video.uploadedBy) === String(req.account._id)
+            String(video.uploadedBy) === String(req.account._id)
+            || ownsCourse(req.account, await offlineCourseTable.findOne({ slug: video.course }, "createdBy instructorId").lean())
         );
         if (!admin && !teacher) {
             if (video.status !== "approved" || !(await studentMayWatch(req.account._id, video.course, video.lessonId))) {
@@ -141,17 +144,20 @@ export const stream_course_video = async (req, res) => {
     }
 };
 
-// GET /api/course-videos/manage?course=&status= — admins see every upload; teachers see the approved videos and their own uploads
+// GET /api/course-videos/manage?course=&status= — admins see every upload; teachers see their own courses' videos
+// and their own uploads, never another teacher's course
 export const list_course_videos = async (req, res) => {
     try {
     const filter = {};
+    const admin = req.account.role === "admin";
     if (req.query.course) {
-        if (!(await staffCourse(req.query.course))) return res.status(404).json({ success: false, message: "Unknown course" });
+        const target = await staffCourse(req.query.course);
+        if (!target || !ownsCourse(req.account, target.course)) return res.status(404).json({ success: false, message: "Unknown course" });
         filter.course = req.query.course;
     }
     if (["pending", "approved", "rejected"].includes(req.query.status)) filter.status = req.query.status;
     else filter.status = { $ne: "replaced" };
-    if (req.account.role !== "admin") filter.$or = [{ status: "approved" }, { uploadedBy: req.account._id }];
+    if (!admin) filter.$or = [{ course: { $in: await ownedCourseSlugs(req.account) } }, { uploadedBy: req.account._id }];
         const [videos, pending] = await Promise.all([
             courseVideoTable.find(filter).sort({ createdAt: -1 }).limit(500).populate("uploadedBy", "fullName avatar").populate("review.reviewedBy", "fullName").lean(),
             courseVideoTable.countDocuments({ status: "pending", ...(req.account.role !== "admin" && { uploadedBy: req.account._id }) })
@@ -174,11 +180,14 @@ export const upload_course_video = async (req, res) => {
     }
     try {
         const admin = req.account.role === "admin";
-        // a built-in course, or a created one (its draft only for its author and admins) whose lesson exists
+        // a course whose lesson exists; teachers only their own courses (created by them or they are its instructor)
         const target = await staffCourse(course);
-        const hidden = target && target.course.status !== "published" && !admin && String(target.course.createdBy) !== String(req.account._id);
+        if (target && !ownsCourse(req.account, target.course)) {
+            removeFile(filename);
+            return res.status(403).json({ success: false, message: "You can only upload videos to your own courses" });
+        }
         const lessonExists = target && target.course.sections.some((sec) => sec.lessons.some((l) => l.id === lessonId));
-        if (!target || hidden || !lessonExists) {
+        if (!target || !lessonExists) {
             removeFile(filename);
             return res.status(400).json({ success: false, message: "Choose the course and the lesson for this video" });
         }

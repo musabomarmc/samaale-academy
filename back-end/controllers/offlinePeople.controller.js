@@ -15,6 +15,7 @@ import { COURSE_IDS } from "../config/academics.js";
 import { COURSE_LESSONS, COURSE_NAMES, planById } from "../config/plans.js";
 import { checkEmail } from "../utils/signupValidation.js";
 import { revokeSessions } from "../utils/sessions.js";
+import { programFilter } from "../middleware/auth.middleware.js";
 import { generateId } from "./auth.controller.js";
 import { inform } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
@@ -35,8 +36,8 @@ const tempPassword = () => `Sa-${crypto.randomBytes(6).toString("base64url")}${c
 
 // ---------- offline teachers ----------
 
-const TEACHER_FIELDS = "fullName firstName lastName email phone altPhone city country gender avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.teachingExperience teacher.languages teacher.linkedIn teacher.videoAccess";
-const offlineTeacher = (id) => (isId(id) ? userTable.findOne({ _id: id, role: "teacher", "teacher.program": "offline" }) : null);
+const TEACHER_FIELDS = "fullName firstName lastName email phone altPhone city country gender avatar status createdAt teacher.employeeId teacher.specialization teacher.bio teacher.teachingExperience teacher.languages teacher.linkedIn teacher.videoAccess teacher.program";
+const offlineTeacher = (id) => (isId(id) ? userTable.findOne({ _id: id, role: "teacher", "teacher.program": programFilter("offline") }) : null);
 
 // Reads the details an admin types for a teacher; returns { values } or { error }
 const readTeacherForm = (body, { creating }) => {
@@ -70,7 +71,7 @@ const readTeacherForm = (body, { creating }) => {
 // GET /api/offline/teachers (admins) — the offline block: teachers of the self-paced courses, with what they made and uploaded
 export const list_offline_teachers = async (req, res) => {
     try {
-        const teachers = await userTable.find({ role: "teacher", status: { $in: ["active", "suspended"] }, "teacher.program": "offline" }, TEACHER_FIELDS).sort({ fullName: 1 }).lean();
+        const teachers = await userTable.find({ role: "teacher", status: { $in: ["active", "suspended"] }, "teacher.program": programFilter("offline") }, TEACHER_FIELDS).sort({ fullName: 1 }).lean();
         const ids = teachers.map((t) => t._id);
         const [courses, videos, lastVideo] = await Promise.all([
             courseTable.aggregate([{ $match: { createdBy: { $in: ids } } }, { $group: { _id: { by: "$createdBy", status: "$status" }, n: { $sum: 1 } } }]),

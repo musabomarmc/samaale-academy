@@ -1,11 +1,17 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { reportSessionEnd, onSessionEnd, NOTICE_KEY } from "../utils/sessionEvents.js";
 import { languageHeaders, localizeResponse, tr } from "../i18n/online.js";
+import { confirmIdentity } from "../components/PasswordPrompt.jsx";
 
 const apiContext = createContext();
 
-// Sends JSON (or FormData) and always resolves to the server's { success, message, ... } body (message in the reader's language)
-const request = async (url, { body, method = "POST" } = {}) => {
+// "Confirm it's you": the password again, then the server allows risky actions for a few minutes
+const verifyPassword = (password) => request("/api/auth/confirm-password", { body: { password } });
+const CANCELLED = () => ({ success: false, cancelled: true, message: tr("Cancelled: your password is needed for this action.") });
+
+// Sends JSON (or FormData) and always resolves to the server's { success, message, ... } body (message in the reader's language).
+// A risky action the server wants the password for (REAUTH_REQUIRED) asks for it, then runs once more.
+const request = async (url, { body, method = "POST" } = {}, retried = false) => {
     try {
         const isForm = body instanceof FormData;
         const res = await fetch(url, {
@@ -15,7 +21,35 @@ const request = async (url, { body, method = "POST" } = {}) => {
             body: isForm || body === undefined ? body : JSON.stringify(body),
         });
         const data = await res.json().catch(() => ({ success: false, message: tr("Unexpected server response") }));
+        if (data.code === "REAUTH_REQUIRED" && !retried) {
+            return (await confirmIdentity(verifyPassword)) ? request(url, { body, method }, true) : CANCELLED();
+        }
         return reportSessionEnd(localizeResponse({ ...data, success: res.ok && data.success !== false, status: res.status }));
+    } catch {
+        return { success: false, message: tr("Could not reach the server. Check your connection and try again.") };
+    }
+};
+
+// Downloads a file (CSV exports) through fetch, so a "confirm it's you" step or an error is shown on the page
+// instead of opening a raw error. Resolves { success, message }.
+// eslint-disable-next-line react-refresh/only-export-components
+export const downloadFile = async (url, retried = false) => {
+    try {
+        const res = await fetch(url, { credentials: "include", headers: languageHeaders() });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data.code === "REAUTH_REQUIRED" && !retried) return (await confirmIdentity(verifyPassword)) ? downloadFile(url, true) : CANCELLED();
+            return reportSessionEnd(localizeResponse({ ...data, success: false, status: res.status }));
+        }
+        const name = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") || "")?.[1] || url.split("/").pop().split("?")[0];
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(await res.blob());
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        return { success: true };
     } catch {
         return { success: false, message: tr("Could not reach the server. Check your connection and try again.") };
     }
@@ -84,6 +118,18 @@ export const ApiProvider = ({ children }) => {
     const ListSessions = () => request("/api/auth/sessions", { method: "GET" });
     const RemoveSession = (id) => request(`/api/auth/sessions/${id}`, { method: "DELETE" });
     const RemoveOtherSessions = () => request("/api/auth/sessions", { method: "DELETE" });
+    // 2-step sign-in (an emailed code after the password) for students and teachers; admins always have it
+    const SetTwoFactor = async (enabled, password) => {
+        const res = await request("/api/auth/two-factor", { method: "PATCH", body: { enabled, password } });
+        if (res.success && res.data) replaceUser(res.data);
+        return res;
+    };
+    // Teachers: show or hide their photo and details on the public website
+    const SetPublicProfile = async (visible) => {
+        const res = await request("/api/auth/public-profile", { method: "PATCH", body: { visible } });
+        if (res.success && res.data) replaceUser(res.data);
+        return res;
+    };
 
     // Admin approvals: /api/admin/...
     const AdminRequest = (path, options) => request(`/api/admin${path}`, options);
@@ -205,6 +251,8 @@ export const ApiProvider = ({ children }) => {
         ListSessions,
         RemoveSession,
         RemoveOtherSessions,
+        SetTwoFactor,
+        SetPublicProfile,
         AdminRequest,
         OnlineRequest,
         CourseVideosRequest,

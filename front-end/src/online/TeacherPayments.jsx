@@ -9,6 +9,7 @@ import { Notice, PAYOUT_METHODS, PAY_STATUS, PageHeading, money, monthLabel, pri
 import { useT } from "../i18n/online.js";
 import { confirmDialog } from "../components/ConfirmDialog.jsx";
 import TeacherPaymentDialog from "./components/TeacherPaymentDialog.jsx";
+import ExportLink from "../components/ExportLink.jsx";
 
 // Six months of salaries: paid (green) and still outstanding (amber)
 const Trend = ({ trend, month, onPick }) => {
@@ -77,7 +78,7 @@ const TeacherPayments = () => {
     return (
         <Page>
             <PageHeading title={t("Teacher salaries")} text={t("Record what each online teacher is paid every month. Teachers get an email when their salary is paid.")}>
-                <a href={`/api/online/teacher-payments/export.csv?month=${result.month}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("Export CSV")}</a>
+                <ExportLink href={`/api/online/teacher-payments/export.csv?month=${result.month}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("Export CSV")}</ExportLink>
                 <button type="button" disabled={busy} onClick={() => act(OnlineRequest("/teacher-payments/generate", { body: { month: result.month } }))} className={primaryButton}><CalendarClock className="h-4 w-4" /> {t("Prepare")} {monthLabel(result.month, "short")}</button>
             </PageHeading>
 

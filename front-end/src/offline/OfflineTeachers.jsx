@@ -120,6 +120,7 @@ const OfflineTeachers = () => {
                                     <span className="mt-1 block font-mono text-[11px] text-gray-400">{item.teacher?.employeeId}</span>
                                 </span>
                                 {item.status === "suspended" && <Badge tone="bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300">{t("Suspended")}</Badge>}
+                                {item.teacher?.program === "both" && <Badge tone="bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">{t("Also online")}</Badge>}
                             </div>
                             <ul className="mt-3 space-y-1 text-sm text-gray-600 dark:text-gray-400">
                                 <li className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.email}</span></li>

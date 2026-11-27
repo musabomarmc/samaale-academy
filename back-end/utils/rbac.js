@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { ADMIN_AREAS, ACCESS_RANK } from "../config/adminAccess.js";
 import { AREA_INFO, ROLE_PERMISSIONS, PERMISSION_GROUPS } from "../config/permissions.js";
+import { deniedAccess } from "./audit.js";
 
 // The academy's roles and permissions (config/permissions.js), kept in memory and saved in the "rbac" collection.
 // Until a super admin changes them, the defaults are the old fixed rules: every permission on for teachers and students,
@@ -48,20 +49,30 @@ export const saveRbac = async (input, by) => {
     return current;
 };
 
-// Which permission group a signed-in account belongs to (admins: none, they use areas)
-export const groupOf = (account) =>
-    account?.role === "student" ? "student" : account?.role === "teacher" ? (account.teacher?.program === "offline" ? "teacherOffline" : "teacherOnline") : null;
+// Which permission groups a signed-in account belongs to (admins: none, they use areas).
+// A teacher of both sides is in both teacher groups.
+export const groupsOf = (account) => {
+    if (account?.role === "student") return ["student"];
+    if (account?.role !== "teacher") return [];
+    const program = account.teacher?.program;
+    return program === "both" ? ["teacherOnline", "teacherOffline"] : [program === "offline" ? "teacherOffline" : "teacherOnline"];
+};
 
+// What the website shows: the group's permission keys. A teacher of both sides also gets "teacherOnline.students" style
+// keys, because both groups have a "students" permission that can be switched separately.
 export const permissionsOf = (account) => {
-    const group = groupOf(account);
-    return group ? [...rbac()[group]] : [];
+    const groups = groupsOf(account);
+    if (groups.length < 2) return groups.length ? [...rbac()[groups[0]]] : [];
+    const plain = [...new Set(groups.flatMap((g) => rbac()[g]))];
+    return [...plain, ...groups.flatMap((g) => rbac()[g].map((k) => `${g}.${k}`))];
 };
 
 // Route guard: allow("teacherOnline.lessons", "student.forum")
-// The account's own group must have one of the listed permissions; other roles pass (their routes decide for them).
+// One of the account's groups must have one of the listed permissions; other roles pass (their routes decide for them).
 export const allow = (...keys) => (req, res, next) => {
-    const group = groupOf(req.account);
-    const mine = keys.filter((k) => k.startsWith(`${group}.`));
-    if (!group || !mine.length || mine.some((k) => rbac()[group].includes(k.split(".")[1]))) return next();
+    const groups = groupsOf(req.account);
+    const mine = keys.filter((k) => groups.includes(k.split(".")[0]));
+    if (!groups.length || !mine.length || mine.some((k) => rbac()[k.split(".")[0]].includes(k.split(".")[1]))) return next();
+    deniedAccess(req, `permission:${mine.join(",")}`);
     return res.status(403).json({ success: false, code: "PERMISSION", message: "Your role does not include this. Ask an admin if you need it." });
 };

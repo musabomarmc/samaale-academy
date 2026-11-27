@@ -47,6 +47,13 @@ const onlineCourseSchema = new mongoose.Schema(
             by: { type: mongoose.Schema.Types.ObjectId, ref: "users" },
             reason: { type: String, default: "", trim: true, maxlength: 300 }
         },
+        // Deleted by an admin while it had payments: kept (hidden everywhere, without lessons or students) only so the
+        // payment records and receipts still show its name
+        deleted: {
+            at: { type: Date, default: null },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: "users" }
+        },
+        // One teacher per course (the array is kept for older courses; admins change the teacher in the course form)
         teachers: [{ type: mongoose.Schema.Types.ObjectId, ref: "users" }],
         schedule: {
             startDate: Date,

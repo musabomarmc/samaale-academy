@@ -80,6 +80,15 @@ const userSchema = new mongoose.Schema(
         phone: String,
         altPhone: String,
         address: String,
+        // Account security choices. twoFactor: sign-in also needs a code emailed to them (admins always have it).
+        security: {
+            twoFactor: { type: Boolean, default: false }
+        },
+        // Teachers (and admins who teach): publicProfile false = their photo and details are kept off the public website
+        // (the instructors list, course pages). Their own students still see who teaches them.
+        privacy: {
+            publicProfile: { type: Boolean, default: true }
+        },
         city: String,
         country: String,
 
@@ -114,8 +123,9 @@ const userSchema = new mongoose.Schema(
         teacher: {
             employeeId: { type: String, unique: true, sparse: true },
             // Which side of the academy the teacher works on: live Online courses, or the self-paced (Offline) courses.
+            // "both": the same teacher works on both sides. Only online teaching is paid through the system (salary, course pay).
             // Teachers without a value (older accounts) are online teachers.
-            program: { type: String, enum: ["online", "offline"] },
+            program: { type: String, enum: ["online", "offline", "both"] },
             faculty: String,
             department: String,
             academicTitle: String,

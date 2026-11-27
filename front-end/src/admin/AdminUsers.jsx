@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Search, Loader2, Users, ChevronLeft, ChevronRight, Ban, RotateCcw, UserCog } from "lucide-react";
+import { Search, Loader2, Users, ChevronLeft, ChevronRight, Ban, RotateCcw, UserCog, LogOut } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
-import { displayName } from "../utils/roles.js";
+import { displayName, teacherProgram } from "../utils/roles.js";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { useT } from "../i18n/online.js";
@@ -14,10 +14,11 @@ const ROLE_TONES = {
     student: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
     "teacher-online": "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
     "teacher-offline": "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
+    "teacher-both": "bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300",
     admin: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
 };
-const ROLE_LABELS = { student: "Student", "teacher-online": "Online teacher", "teacher-offline": "Offline teacher", admin: "Admin" };
-const roleKey = (u) => (u.role === "teacher" ? `teacher-${u.teacher?.program === "offline" ? "offline" : "online"}` : u.role);
+const ROLE_LABELS = { student: "Student", "teacher-online": "Online teacher", "teacher-offline": "Offline teacher", "teacher-both": "Online & offline teacher", admin: "Admin" };
+const roleKey = (u) => (u.role === "teacher" ? `teacher-${teacherProgram(u)}` : u.role);
 
 const ROLE_OPTIONS = [["", "All roles"], ["student", "Students"], ["teacher", "Teachers"], ["admin", "Admins"]];
 const STATUS_OPTIONS = [["", "Any status"], ["active", "Active"], ["pending", "Pending"], ["suspended", "Suspended"], ["rejected", "Rejected"]];
@@ -72,6 +73,15 @@ const AdminUsers = () => {
         setBusyId(null);
         setMessage({ ok: res.success, text: res.message });
         if (res.success) setResult((r) => ({ ...r, data: r.data.map((u) => (u._id === target._id ? res.data : u)) }));
+    };
+
+    // A lost phone or a stolen password: end every session of the account (it can sign in again with its password)
+    const signOutEverywhere = async (target) => {
+        if (!await confirmDialog({ title: t("Sign {{v0}} out on every device?", { v0: displayName(target) }), message: t("They can sign in again with their password. If the password may be known to someone else, ask them to change it too."), confirmLabel: t("Sign out everywhere"), tone: "danger" })) return;
+        setBusyId(target._id);
+        const res = await AdminRequest(`/users/${target._id}/sessions/revoke`, { method: "POST" });
+        setBusyId(null);
+        if (!res.cancelled) setMessage({ ok: res.success, text: res.message });
     };
 
     // Super admins: what another admin may use (standard / elevated / super admin)
@@ -183,6 +193,11 @@ const AdminUsers = () => {
                                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50">
                                                     <Ban className="h-3.5 w-3.5" /> {t("Suspend")}</button>
                                             ))}
+                                            {canManage(u) && u.status === "active" && (
+                                                <button type="button" disabled={busyId === u._id} onClick={() => signOutEverywhere(u)} title={t("Sign out on every device")}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50">
+                                                    <LogOut className="h-3.5 w-3.5" /> {t("Sign out everywhere")}</button>
+                                            )}
                                             {u.status === "pending" && <Link to="/admin/approvals" className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline">{t("Review")}</Link>}
                                             </span>
                                         </td>

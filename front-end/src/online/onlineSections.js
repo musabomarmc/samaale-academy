@@ -2,7 +2,7 @@ import {
     LayoutDashboard, BookOpen, ClipboardList, Users, Presentation, Wallet, BarChart3, Settings, Search, FileCheck2, PlaySquare, MonitorPlay, Receipt, ShieldAlert, Radio, FileText, MessagesSquare
 } from "lucide-react";
 import { tr } from "../i18n/online.js";
-import { adminCan, can } from "../utils/roles.js";
+import { adminCan, can, canIn, teaches } from "../utils/roles.js";
 
 // The "Online" menu: which sections each audience sees. Attendance is taken inside each course (Teach → Attendance),
 // and a course's enrolled students are its class, so neither has its own menu entry. Admins see only the parts their
@@ -44,7 +44,7 @@ const STUDENT = [
 const GUEST = [{ key: "browse", get label() { return tr("Available courses"); }, to: "/online/courses", Icon: Search }];
 
 export const onlineSections = (user) => {
-    // Offline teachers (self-paced courses) have no Online menu: they work in the Offline block
-    if (user?.role === "teacher" && user.teacher?.program === "offline") return [];
-    return !user ? GUEST : user.role === "admin" ? ADMIN.filter((s) => adminCan(user, s.area)) : (user.role === "teacher" ? TEACHER : STUDENT).filter((s) => !s.permission || can(user, s.permission));
+    // Teachers of self-paced (offline) courses only have no Online menu: they work in the Offline block
+    if (user?.role === "teacher") return teaches(user, "online") ? TEACHER.filter((s) => !s.permission || canIn(user, "teacherOnline", s.permission)) : [];
+    return !user ? GUEST : user.role === "admin" ? ADMIN.filter((s) => adminCan(user, s.area)) : STUDENT.filter((s) => !s.permission || can(user, s.permission));
 };

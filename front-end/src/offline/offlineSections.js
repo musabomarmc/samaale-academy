@@ -1,6 +1,6 @@
 import { BarChart3, BookOpen, Film, GraduationCap, PlusCircle, Presentation } from "lucide-react";
 import { tr } from "../i18n/online.js";
-import { adminCan, can } from "../utils/roles.js";
+import { adminCan, canIn, teaches } from "../utils/roles.js";
 
 // The "Offline" menu (self-paced courses): only teachers and admins manage them
 const STAFF = [
@@ -13,5 +13,5 @@ const STAFF = [
 
 const ADMIN = [...STAFF, { key: "teachers", area: "teachers", get label() { return tr("Offline teachers"); }, to: "/offline/teachers", Icon: Presentation }];
 
-// Online teachers (live courses) have no Offline menu: they work in the Online block
-export const offlineSections = (user) => (user?.role === "admin" ? ADMIN.filter((s) => !s.area || adminCan(user, s.area)) : user?.role === "teacher" && user.teacher?.program === "offline" ? STAFF.filter((s) => !s.permission || can(user, s.permission)) : []);
+// Teachers of online courses only have no Offline menu: they work in the Online block
+export const offlineSections = (user) => (user?.role === "admin" ? ADMIN.filter((s) => !s.area || adminCan(user, s.area)) : teaches(user, "offline") ? STAFF.filter((s) => !s.permission || canIn(user, "teacherOffline", s.permission)) : []);

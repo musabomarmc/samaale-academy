@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     BookOpen, ChevronDown, Menu, X, Sun, Moon, LayoutDashboard, BarChart3,
     GraduationCap, User, Settings, LogOut, ShieldCheck, Crown, Wallet, Scale, Bell, Megaphone,
-    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight, Ellipsis, KeyRound, Clapperboard, MapPin
+    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight, Ellipsis, KeyRound, Clapperboard, MapPin, ShieldAlert
 } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { useTheme } from "../context/theme.context.jsx";
@@ -270,6 +270,7 @@ const Navbar = () => {
         ...(isAdmin ? [
             ["users", "/admin/users", "Manage users", Users],
             ["admins", "/admin/roles", "Roles & permissions", KeyRound],
+            ["loginLogs", "/admin/security", "Security", ShieldAlert],
             ["teachers", "/admin/teacher-videos", "Teacher videos", Clapperboard],
             ["approvals", "/admin/approvals", "Approvals", ShieldCheck],
             ["payments", "/admin/payments", "Payments", Wallet],

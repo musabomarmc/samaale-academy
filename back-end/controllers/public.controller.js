@@ -40,7 +40,8 @@ const shapeInstructor = (u, courses = []) => {
     };
 };
 
-// GET /api/public/instructors — registered instructors: active teachers, and admins who teach a published course.
+// GET /api/public/instructors — registered instructors: active teachers, and admins who teach a published course,
+// except those who chose to hide their profile (Settings → Account → Public profile).
 // Each comes with their own profile photo and details, and the published courses they teach.
 export const list_instructors = async (req, res) => {
     try {
@@ -58,7 +59,7 @@ export const list_instructors = async (req, res) => {
         for (const c of selfPaced) add(c.instructorId, { title: c.title, link: `/learn/${c.slug}`, type: "self-paced" });
 
         const people = await userTable
-            .find({ status: "active", $or: [{ role: "teacher" }, { role: "admin", _id: { $in: [...teaching.keys()] } }] }, PUBLIC_TEACHER_FIELDS)
+            .find({ status: "active", "privacy.publicProfile": { $ne: false }, $or: [{ role: "teacher" }, { role: "admin", _id: { $in: [...teaching.keys()] } }] }, PUBLIC_TEACHER_FIELDS)
             .sort({ createdAt: 1 })
             .limit(100)
             .lean();

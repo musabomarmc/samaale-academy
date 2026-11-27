@@ -58,7 +58,7 @@ const httpsLink = (value) => {
 
 // Courses the account manages: admins all, teachers the ones they teach
 const manageableCourseIds = async (account) => {
-    const filter = account.role === "admin" ? {} : { teachers: account._id };
+    const filter = account.role === "admin" ? { "deleted.at": null } : { teachers: account._id };
     return (await onlineCourseTable.find(filter, "_id").lean()).map((c) => String(c._id));
 };
 const canManage = async (account, courseId) => isId(courseId) && (await manageableCourseIds(account)).includes(String(courseId));

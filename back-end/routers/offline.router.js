@@ -5,7 +5,8 @@ import {
 import {
     list_offline_teachers, create_offline_teacher, offline_teacher_photo, update_offline_teacher, set_offline_teacher_status, list_offline_students, offline_student_profile, create_offline_student
 } from "../controllers/offlinePeople.controller.js";
-import { verifyToken, requireRoles, requireProgram, requireArea } from "../middleware/auth.middleware.js";
+import { verifyToken, requireRoles, requireProgram, requireArea, requireRecentAuth } from "../middleware/auth.middleware.js";
+import { audited } from "../utils/audit.js";
 import { loadSelfPacedCourses } from "../utils/selfPacedCourses.js";
 import { allow } from "../utils/rbac.js";
 import { courseImageUpload, lessonUpload, signupUpload } from "../config/upload.js";
@@ -49,15 +50,15 @@ router.get("/manage/courses/:id/learners", adminsFor("courses"), course_learners
 router.get("/manage/courses/:id", staff, manage_course);
 router.put("/manage/courses/:id", staff, allow("teacherOffline.createCourses"), update_course);
 router.post("/manage/courses/:id/submit", staff, allow("teacherOffline.createCourses"), submit_course);
-router.delete("/manage/courses/:id", staff, delete_course);
+router.delete("/manage/courses/:id", staff, requireRecentAuth, audited("course.offline_delete", (req) => ({ confirmedLearners: req.body?.confirmLearners === true }), { userTarget: false }), delete_course);
 
 // Admins
 router.get("/teachers", adminsFor("teachers"), list_offline_teachers);
-router.post("/teachers", adminsFor("teachers"), create_offline_teacher);
+router.post("/teachers", adminsFor("teachers"), audited("admin.teacher_create"), create_offline_teacher);
 router.post("/teachers/:id/photo", adminsFor("teachers"), signupUpload, offline_teacher_photo);
 router.patch("/teachers/:id", adminsFor("teachers"), update_offline_teacher);
-router.patch("/teachers/:id/status", adminsFor("teachers"), set_offline_teacher_status);
-router.post("/students", adminsFor("students"), create_offline_student);
+router.patch("/teachers/:id/status", adminsFor("teachers"), requireRecentAuth, audited("admin.user_status"), set_offline_teacher_status);
+router.post("/students", adminsFor("students"), audited("admin.student_create"), create_offline_student);
 router.patch("/manage/courses/:id/review", adminsFor("courses"), review_course);
 router.patch("/manage/courses/:id/publish", adminsFor("courses"), publish_course);
 

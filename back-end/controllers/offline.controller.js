@@ -15,9 +15,11 @@ import { COURSE_IMAGE_DIR, COURSE_IMAGE_RE, COURSE_VIDEO_DIR, MATERIAL_DIR, mayU
 import { readResources, sendMaterial } from "../utils/lessonMaterials.js";
 import { studentMayOpenCourse } from "./courseVideos.controller.js";
 import { signedInAccount } from "../middleware/auth.middleware.js";
-import { lessonCount, loadSelfPacedCourses } from "../utils/selfPacedCourses.js";
+import { lessonCount, loadSelfPacedCourses, ownsCourse } from "../utils/selfPacedCourses.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
+import transporter from "../config/email.js";
+import { GONE_MESSAGE } from "./online.controller.js";
 import { parseVideoLink, VIDEO_LINK_HELP } from "../utils/videoLink.js";
 import { videoAccessOf, newCourseLinks, NO_LINK } from "../utils/videoAccess.js";
 
@@ -43,7 +45,8 @@ const slugFor = async (title) => {
     const base = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "course";
     for (let n = 1; n < 200; n++) {
         const slug = n === 1 ? base : `${base}-${n}`;
-        if (!RESERVED.has(slug) && slug.length >= 2 && !(await offlineCourseTable.exists({ slug }))) return slug;
+        // never the address of a deleted course that learners bought or started: they would get the new course for free
+        if (!RESERVED.has(slug) && slug.length >= 2 && !(await offlineCourseTable.exists({ slug })) && !(await coursePurchaseTable.exists({ course: slug })) && !(await progressTable.exists({ course: slug }))) return slug;
     }
     return `${base}-${crypto.randomBytes(3).toString("hex")}`;
 };
@@ -127,10 +130,12 @@ const withInstructor = async (values, req) => {
 // The instructor as learners see them (photo, title, short bio). Only a real account that can teach right now counts:
 // an active teacher or admin. A course whose instructor was deleted, suspended or is no longer a teacher shows the
 // academy itself instead, never a name typed in by hand or someone who is not a teacher.
-const INSTRUCTOR_FIELDS = "fullName avatar role status teacher.specialization teacher.academicTitle teacher.bio";
+const INSTRUCTOR_FIELDS = "fullName avatar role status privacy teacher.specialization teacher.academicTitle teacher.bio";
 export const ACADEMY_INSTRUCTOR = "Samaale Academy";
 const realInstructor = (u) => Boolean(u?._id && u.status === "active" && ["teacher", "admin"].includes(u.role));
-const shapeInstructor = (u) => (realInstructor(u) ? {
+// An instructor who hid their public profile is shown as the academy, without a photo or details
+const shownInstructor = (u) => realInstructor(u) && u.privacy?.publicProfile !== false;
+const shapeInstructor = (u) => (shownInstructor(u) ? {
     _id: u._id, name: u.fullName, avatar: u.avatar || null,
     title: u.teacher?.academicTitle || u.teacher?.specialization || "", bio: u.teacher?.bio || ""
 } : null);
@@ -138,7 +143,7 @@ const shapeInstructor = (u) => (realInstructor(u) ? {
 // What learners see of a published course (content: with the lessons and their notes)
 const shapePublic = (c, { content = false } = {}) => ({
     id: c.slug, title: c.title, summary: c.summary, description: c.description, category: c.category, level: c.level, color: c.color,
-    instructor: realInstructor(c.instructorId) ? c.instructorId.fullName : ACADEMY_INSTRUCTOR, instructorProfile: shapeInstructor(c.instructorId), coverImage: imageUrl(c.coverImage), price: c.price, lessons: lessonCount(c), minutes: minutesOf(c),
+    instructor: shownInstructor(c.instructorId) ? c.instructorId.fullName : ACADEMY_INSTRUCTOR, instructorProfile: shapeInstructor(c.instructorId), coverImage: imageUrl(c.coverImage), price: c.price, lessons: lessonCount(c), minutes: minutesOf(c),
     ...(content && { sections: c.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationMinutes: l.durationMinutes, notes: l.notes, video: l.video?.id ? l.video : null, resources: shapeResources(l.resources) })) })) })
 });
 
@@ -187,7 +192,7 @@ export const manage_courses = async (req, res) => {
     try {
         const admin = req.account.role === "admin";
         const [custom, videos, buyers, starters] = await Promise.all([
-            offlineCourseTable.find(admin ? {} : { $or: [{ status: "published" }, { createdBy: req.account._id }] }).sort({ updatedAt: -1 }).populate("createdBy", "fullName").lean(),
+            offlineCourseTable.find(admin ? {} : { $or: [{ status: "published" }, { createdBy: req.account._id }, { instructorId: req.account._id }] }).sort({ updatedAt: -1 }).populate("createdBy", "fullName").lean(),
             courseVideoTable.aggregate([{ $match: { status: { $in: ["approved", "pending"] } } }, { $group: { _id: { course: "$course", status: "$status" }, n: { $sum: 1 } } }]),
             coursePurchaseTable.aggregate([{ $match: { status: "active" } }, { $group: { _id: "$course", n: { $sum: 1 } } }]),
             progressTable.aggregate([{ $group: { _id: "$course", n: { $sum: 1 } } }])
@@ -198,7 +203,9 @@ export const manage_courses = async (req, res) => {
             success: true,
             data: custom.map((c) => ({
                 ...shapeManage(c), sections: undefined, videos: videoCount(c.slug, "approved"), pendingVideos: videoCount(c.slug, "pending"),
-                learners: countOf(starters, c.slug), buyers: countOf(buyers, c.slug)
+                learners: countOf(starters, c.slug), buyers: countOf(buyers, c.slug),
+                // the teacher's own course (created by them or they are its instructor): only these take their videos
+                mine: ownsCourse(req.account, c)
             })),
             pending: admin ? custom.filter((c) => c.status === "pending").length : 0
         });
@@ -443,16 +450,34 @@ export const delete_course = async (req, res) => {
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
         const own = String(course.createdBy) === String(req.account._id) && course.status !== "published" && !course.publishedAt;
         if (req.account.role !== "admin" && !own) return res.status(403).json({ success: false, message: "Only an admin can delete this course" });
-        const [bought, started] = await Promise.all([
-            coursePurchaseTable.exists({ course: course.slug, status: { $in: ["active", "pending"] } }),
-            progressTable.exists({ course: course.slug })
+        // learners: those who bought it (or are waiting for their payment to be confirmed) and those who started it
+        const [buyers, starters] = await Promise.all([
+            coursePurchaseTable.distinct("user", { course: course.slug, status: { $in: ["active", "pending"] } }),
+            progressTable.distinct("user", { course: course.slug })
         ]);
-        if (bought || started) return res.status(409).json({ success: false, message: "Learners have started or bought this course. Hide it from the catalog instead of deleting it." });
+        const learners = [...new Set([...buyers, ...starters].map(String))];
+        if (learners.length) {
+            if (req.account.role !== "admin") return res.status(403).json({ success: false, message: "Only an admin can delete a course that has learners" });
+            const sameTitle = typeof req.body?.confirmTitle === "string" && req.body.confirmTitle.trim().toLowerCase() === course.title.trim().toLowerCase();
+            if (req.body?.confirmLearners !== true || !sameTitle) {
+                return res.status(409).json({
+                    success: false, code: "HAS_LEARNERS", data: { learners: learners.length, paid: buyers.length, title: course.title },
+                    message: `${learners.length} learner(s) are in "${course.title}". Confirm, and type the course name, to delete it anyway.`
+                });
+            }
+            inform(learners, { type: "course", title: `"${course.title}" is no longer available`, body: GONE_MESSAGE, link: "/contact" });
+            const people = await userTable.find({ _id: { $in: learners } }, "email fullName").lean();
+            for (const p of people) {
+                transporter.sendMail({ from: process.env.EMAIL, to: p.email, subject: `"${course.title}" is no longer available`, text: [`Hello ${p.fullName},`, "", `The course "${course.title}" has been removed. ${GONE_MESSAGE}`, "", "Samaale Academy"].join("\n") })
+                    .catch((error) => console.error("Could not send email:", error.message));
+            }
+        }
         const videos = await courseVideoTable.find({ course: course.slug }, "file.filename").lean();
         for (const v of videos) fs.promises.unlink(path.join(COURSE_VIDEO_DIR, v.file.filename)).catch(() => {});
-        await Promise.all([course.deleteOne(), courseVideoTable.deleteMany({ course: course.slug })]);
+        // purchases stay (they are payment records for Finance); learning progress goes with the course
+        await Promise.all([course.deleteOne(), courseVideoTable.deleteMany({ course: course.slug }), progressTable.deleteMany({ course: course.slug })]);
         await loadSelfPacedCourses();
-        return res.json({ success: true, message: "Course deleted" });
+        return res.json({ success: true, message: learners.length ? `Deleted "${course.title}". Its ${learners.length} learner(s) were told it is no longer available.` : "Course deleted" });
     } catch (error) {
         return serverError(res, error);
     }

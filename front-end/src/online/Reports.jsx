@@ -9,6 +9,7 @@ import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { dateLabel, inputClass, rateTone } from "./onlineKit.jsx";
 import { PageHeading, money, monthLabel, primaryButton, secondaryButton } from "./teachingKit.jsx";
 import { useT, formatDate } from "../i18n/online.js";
+import ExportLink from "../components/ExportLink.jsx";
 
 const DAY = 86400000;
 const somaliDay = (ms = Date.now()) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
@@ -175,7 +176,7 @@ const Reports = () => {
         <Page>
             <div className="print:hidden">
                 <PageHeading title={t("Reports")} text={isAdmin ? t("Enrollment, attendance, completion, students and money across the Online program.") : t("How your courses are going.")}>
-                    <a href={`/api/online/reports/export.csv?${query}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("CSV")}</a>
+                    <ExportLink href={`/api/online/reports/export.csv?${query}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("CSV")}</ExportLink>
                     <button type="button" onClick={() => window.print()} disabled={!report} className={primaryButton}><FileDown className="h-4 w-4" /> {t("Download PDF")}</button>
                 </PageHeading>
             </div>

@@ -11,6 +11,9 @@ const sessionSchema = new mongoose.Schema(
         ip: String,
         language: String,    // the website's language on this device (see verifyToken)
         lastSeenAt: { type: Date, default: Date.now },
+        // when the password was last typed on this device (sign-in, or "confirm your password" before a risky action)
+        // (no default: an older session without it falls back to when it was created)
+        reauthAt: Date,
         revokedAt: { type: Date, default: null },
         revokedReason: { type: String, default: null }, // "limit" | "signed_out" | "removed" | "password_changed" | "suspended"
         // Expired sessions clean themselves up

@@ -157,7 +157,7 @@ const Sign_in = () => {
                                     <ChevronLeft className="h-4 w-4" /> {t("Back")}</button>
                                 <div>
                                     <h2 className="text-lg font-bold text-gray-900">{t("Confirm it's you")}</h2>
-                                    <p className="text-sm text-gray-500 mt-1">{t("Staff accounts need a second step. Enter the 6-digit code we emailed you.")}</p>
+                                    <p className="text-sm text-gray-500 mt-1">{t("Your account uses 2-step sign-in. Enter the 6-digit code we emailed you.")}</p>
                                 </div>
                                 {messages}
                                 <OtpField autoFocus value={otp} onChange={setOtp} />

@@ -9,6 +9,7 @@ import { useT } from "../i18n/online.js";
 import PageBackground from "../components/PageBackground.jsx";
 // The page picture: a bright desk with plants and a computer. Kept as the original PNG (no recompression) for the best quality.
 import deskBackground from "../assets/backgrounds/applications-desk.png";
+import ExportLink from "../components/ExportLink.jsx";
 
 const TABS = [["", "All"], ["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["withdrawn", "Withdrawn"]];
 
@@ -132,8 +133,8 @@ const Applications = () => {
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">{t("Online program")}</p>
                     <h1 className="mt-1 text-3xl font-extrabold text-gray-900 dark:text-white">{t("Applications")}</h1>
                 </div>
-                <a href={`/api/online/applications/export.csv${query ? `?${query}` : ""}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <Download className="h-4 w-4" /> {t("Export to Excel (CSV)")}</a>
+                <ExportLink href={`/api/online/applications/export.csv${query ? `?${query}` : ""}`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
+                    <Download className="h-4 w-4" /> {t("Export to Excel (CSV)")}</ExportLink>
             </div>
 
             <div className="flex flex-wrap gap-1 rounded-2xl bg-gray-100 dark:bg-gray-800/60 p-1 w-fit">

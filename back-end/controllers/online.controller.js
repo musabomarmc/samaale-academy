@@ -37,6 +37,9 @@ const ACTIVE_TEACHER = { status: "active", role: { $in: ["teacher", "admin"] } }
 // What students may see: published, and taught by at least one teacher (a course without a teacher stays hidden)
 export const VISIBLE = { published: true, "teachers.0": { $exists: true } };
 const NEEDS_TEACHER = "Assign a teacher before publishing the course";
+export const ONE_TEACHER = "A course has one teacher. Choose only one.";
+// Courses an admin deleted while they had payments (kept only for the payment records)
+export const NOT_DELETED = { "deleted.at": null };
 
 const slugify = (title) => title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "course";
 const uniqueSlug = async (title, ignoreId) => {
@@ -60,6 +63,7 @@ const applicationCounts = async (courseIds) => {
     return counts;
 };
 
+const shownTeacher = (t) => t?.privacy?.publicProfile !== false;
 const publicCourse = (course, counts) => {
     const approved = counts?.approved || 0;
     return {
@@ -69,7 +73,8 @@ const publicCourse = (course, counts) => {
         category: course.category, level: course.level, price: course.price, durationWeeks: course.durationWeeks, durationMonths: course.durationMonths,
         availability: course.availability, schedule: course.schedule, requirements: course.requirements,
         documentsRequired: course.documentsRequired, documentsNote: course.documentsNote, roadmap: course.roadmap,
-        teachers: course.teachers, capacity: course.capacity,
+        // teachers who hid their public profile are left out (Settings → Account → Public profile)
+        teachers: (course.teachers || []).filter(shownTeacher).map(({ privacy, ...t }) => t), capacity: course.capacity,
         seatsLeft: course.capacity ? Math.max(0, course.capacity - approved) : null
     };
 };
@@ -172,7 +177,7 @@ const readCourseForm = (body) => {
 // Teachers may only manage courses they are assigned to
 const manageableCourse = async (req, id) => {
     const course = await onlineCourseTable.findById(id);
-    if (!course) return null;
+    if (!course || course.deleted?.at) return null;
     if (req.account.role === "admin" || course.teachers.some((t) => String(t) === String(req.account._id))) return course;
     return null;
 };
@@ -200,9 +205,9 @@ export const list_courses = async (req, res) => {
     ];
     if (req.query.q) filter.title = { $regex: req.query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 60), $options: "i" };
     try {
-        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate({ path: "teachers", select: TEACHER_FIELDS, match: ACTIVE_TEACHER }).lean();
+        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate({ path: "teachers", select: `${TEACHER_FIELDS} privacy`, match: ACTIVE_TEACHER }).lean();
         const counts = await applicationCounts(courses.map((c) => c._id));
-        const teachers = await userTable.find({ _id: { $in: [...new Set(courses.flatMap((c) => c.teachers.map((t) => String(t._id))))] } }, "fullName").lean();
+        const teachers = await userTable.find({ _id: { $in: [...new Set(courses.flatMap((c) => c.teachers.filter(shownTeacher).map((t) => String(t._id))))] } }, "fullName").lean();
         return res.json({ success: true, data: courses.map((c) => publicCourse(c, counts[c._id])), teachers, categories: ONLINE_CATEGORIES, levels: ONLINE_LEVELS });
     } catch (error) {
         return serverError(res, error);
@@ -233,7 +238,7 @@ export const public_catalog = async (req, res) => {
 export const get_course = async (req, res) => {
     try {
         const course = await onlineCourseTable.findOneAndUpdate({ slug: req.params.slug, ...VISIBLE }, { $inc: { views: 1 } }, { returnDocument: "after" })
-            .populate({ path: "teachers", select: `${TEACHER_FIELDS} teacher.bio`, match: ACTIVE_TEACHER }).lean();
+            .populate({ path: "teachers", select: `${TEACHER_FIELDS} teacher.bio privacy`, match: ACTIVE_TEACHER }).lean();
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
         const counts = await applicationCounts([course._id]);
         return res.json({ success: true, data: publicCourse(course, counts[course._id]) });
@@ -323,7 +328,7 @@ export const withdraw_application = async (req, res) => {
 // GET /api/online/manage/courses (admins: every course; teachers: theirs)
 export const manage_list = async (req, res) => {
     try {
-        const filter = req.account.role === "admin" ? {} : { teachers: req.account._id };
+        const filter = req.account.role === "admin" ? { ...NOT_DELETED } : { teachers: req.account._id, ...NOT_DELETED };
         const courses = await onlineCourseTable.find(filter).sort({ updatedAt: -1 }).populate("teachers", TEACHER_FIELDS).lean();
         const counts = await applicationCounts(courses.map((c) => c._id));
         return res.json({
@@ -396,7 +401,8 @@ export const manage_create = async (req, res) => {
     const { values, note, error } = teacher ? readTeacherForm(req.body, { submit }) : readCourseForm(req.body);
     if (error) return res.status(400).json({ success: false, message: error });
     try {
-        // Admins choose the teachers; a teacher who starts a course teaches it
+        // Admins choose the teacher (one per course); a teacher who starts a course teaches it
+        if (!teacher && Array.isArray(req.body.teachers) && req.body.teachers.length > 1) return res.status(400).json({ success: false, message: ONE_TEACHER });
         const teachers = teacher ? [req.account._id] : await validTeacherIds(req.body.teachers);
         if (!teacher && values.published && !teachers.length) return res.status(400).json({ success: false, message: NEEDS_TEACHER });
         const approval = teacher
@@ -442,12 +448,29 @@ export const manage_update = async (req, res) => {
         if (course.cancelled?.at) values.published = false;
         if (req.body.coverImage === undefined) delete values.coverImage;
         if (req.body.heroImage === undefined) delete values.heroImage;
+        if (Array.isArray(req.body.teachers) && req.body.teachers.length > 1) return res.status(400).json({ success: false, message: ONE_TEACHER });
         if (values.title !== course.title) course.slug = await uniqueSlug(values.title, course._id);
         Object.assign(course, values);
-        if (req.account.role === "admin" && Array.isArray(req.body.teachers)) course.teachers = await validTeacherIds(req.body.teachers);
+        const before = course.teachers.map(String);
+        if (Array.isArray(req.body.teachers)) course.teachers = await validTeacherIds(req.body.teachers);
         if (course.published && !course.teachers.length) return res.status(400).json({ success: false, message: NEEDS_TEACHER });
         await course.save();
-        return res.json({ success: true, message: "Course saved", data: course });
+        // The teacher was changed: the old one stops teaching it (and its pay terms go), the new one is told
+        const after = course.teachers.map(String);
+        const removed = before.filter((id) => !after.includes(id));
+        const added = after.filter((id) => !before.includes(id));
+        if (removed.length) {
+            await userTable.updateMany({ _id: { $in: removed } }, { $pull: { "teacher.coursePay": { course: course._id } } });
+            inform(removed, { type: "course", title: `You no longer teach ${course.title}`, body: "An admin gave this course to another teacher. Ask the academy if you have questions.", link: "/online/manage" });
+        }
+        if (added.length) {
+            inform(added, { type: "course", title: `Assigned to ${course.title}`, body: "You can now mark attendance and add lessons.", link: "/online/lessons" });
+            if (onlineSettings().notifications.emailTeachers) {
+                const people = await userTable.find({ _id: { $in: added } }, "email fullName").lean();
+                for (const p of people) notify(p.email, `You have been assigned to ${course.title}`, [`Hello ${p.fullName},`, "", `You now teach ${course.title}.`, "You can mark attendance, add lessons and see your students under Online."]);
+            }
+        }
+        return res.json({ success: true, message: removed.length && added.length ? "Course saved. The teacher was changed and both teachers were told." : "Course saved", data: course });
     } catch (err) {
         return serverError(res, err);
     }
@@ -462,7 +485,7 @@ export const manage_review = async (req, res) => {
     if (decision === "reject" && !note) return res.status(400).json({ success: false, message: "Please give a reason, so the teacher can fix it" });
     try {
         const course = await onlineCourseTable.findById(req.params.id).populate("teachers", "email fullName firstName");
-        if (!course) return res.status(404).json({ success: false, message: "Course not found" });
+        if (!course || course.deleted?.at) return res.status(404).json({ success: false, message: "Course not found" });
         if (course.approval?.status !== "pending") return res.status(400).json({ success: false, message: "This course is not waiting for approval" });
         if (req.body.price !== undefined && req.body.price !== "") {
             const price = Number(req.body.price);
@@ -545,21 +568,71 @@ export const manage_cancel = async (req, res) => {
     }
 };
 
-// DELETE /api/online/manage/courses/:id (admins) — also removes its applications, their documents and its attendance
+// Applications that carry money: a payment, a refund, a settled month, or a payment waiting to be confirmed
+const WITH_MONEY = { $or: [{ "fee.paidAmount": { $gt: 0 } }, { "fee.payments.0": { $exists: true } }, { "fee.refunds.0": { $exists: true } }, { "feeHistory.0": { $exists: true } }, { "fee.status": "pending" }] };
+export const LEARNER_STATUSES = ["pending", "approved", "completed"];
+export const GONE_MESSAGE = "This course is not available from now on. Please contact the manager for more information.";
+
+// DELETE /api/online/manage/courses/:id  { confirmLearners?, confirmTitle? } (admins)
+// Removes the course, its lessons, attendance, progress and applications. A course with learners needs the admin to
+// confirm twice (confirmLearners, and the course title typed in); its learners are then told it is no longer available.
+// Payment records are never deleted: if any application carries money, the course is kept hidden (without lessons
+// or students) so Finance, statements and receipts still show it.
 export const manage_delete = async (req, res) => {
     try {
         const course = await onlineCourseTable.findById(req.params.id);
-        if (!course) return res.status(404).json({ success: false, message: "Course not found" });
-        const applications = await applicationTable.find({ course: course._id }, "documents").lean();
-        removeUploadedFiles({ docs: applications.flatMap((a) => a.documents.map((d) => ({ path: path.join(DOCUMENT_DIR, d.filename) }))) });
-        await applicationTable.deleteMany({ course: course._id });
+        if (!course || course.deleted?.at) return res.status(404).json({ success: false, message: "Course not found" });
+        const [learners, paid] = await Promise.all([
+            applicationTable.distinct("student", { course: course._id, status: { $in: LEARNER_STATUSES } }),
+            applicationTable.countDocuments({ course: course._id, ...WITH_MONEY })
+        ]);
+        if (learners.length) {
+            const sameTitle = typeof req.body?.confirmTitle === "string" && req.body.confirmTitle.trim().toLowerCase() === course.title.trim().toLowerCase();
+            if (req.body?.confirmLearners !== true || !sameTitle) {
+                return res.status(409).json({
+                    success: false, code: "HAS_LEARNERS", data: { learners: learners.length, paid, title: course.title },
+                    message: `${learners.length} learner(s) are in "${course.title}". Confirm, and type the course name, to delete it anyway.`
+                });
+            }
+        }
+
+        // the learners first, while their details are still linked to the course
+        if (learners.length) {
+            inform(learners, { type: "course", title: `"${course.title}" is no longer available`, body: GONE_MESSAGE, link: "/contact" });
+            if (onlineSettings().notifications.emailStudents) {
+                const people = await userTable.find({ _id: { $in: learners } }, "email fullName").lean();
+                for (const p of people) notify(p.email, `"${course.title}" is no longer available`, [`Hello ${p.fullName},`, "", `The course "${course.title}" has been removed. ${GONE_MESSAGE}`]);
+            }
+        }
+        if (course.teachers.length) inform(course.teachers, { type: "course", title: `"${course.title}" was deleted`, body: learners.length ? "An admin deleted this course. Its learners have been told." : "An admin deleted this course.", link: "/online/manage" });
+
+        // applications without money go (with their documents); those with money stay, closed
+        const free = await applicationTable.find({ course: course._id, $nor: [WITH_MONEY] }, "documents").lean();
+        removeUploadedFiles({ docs: free.flatMap((a) => (a.documents || []).map((d) => ({ path: path.join(DOCUMENT_DIR, d.filename) }))) });
+        await applicationTable.deleteMany({ _id: { $in: free.map((a) => a._id) } });
         await attendanceTable.deleteMany({ course: course._id });
         removeLessonFiles(await onlineLessonTable.find({ course: course._id }, "videoFile resources").lean());
         await onlineLessonTable.deleteMany({ course: course._id });
         await lessonProgressTable.deleteMany({ course: course._id });
+        await userTable.updateMany({ "teacher.coursePay.course": course._id }, { $pull: { "teacher.coursePay": { course: course._id } } });
         for (const name of [course.coverImage, course.heroImage].filter(Boolean)) fs.promises.unlink(path.join(COURSE_IMAGE_DIR, name)).catch(() => {});
-        await course.deleteOne();
-        return res.json({ success: true, message: `Deleted "${course.title}" and its ${applications.length} application(s)` });
+
+        if (paid) {
+            const now = new Date();
+            await applicationTable.updateMany({ course: course._id, status: { $in: ["pending", "approved"] } }, { $set: { status: "dropped", change: { by: req.account._id, at: now, note: "The course was deleted" } } });
+            // nothing more is owed for a course that no longer exists
+            await applicationTable.updateMany({ course: course._id, "fee.status": "unpaid" }, { $unset: { fee: 1 } });
+            Object.assign(course, {
+                deleted: { at: now, by: req.account._id }, published: false, availability: "closed", teachers: [], coverImage: "", heroImage: "",
+                cancelled: course.cancelled?.at ? course.cancelled : { at: now, by: req.account._id, reason: "Deleted" }
+            });
+            await course.save();
+        } else {
+            await course.deleteOne();
+        }
+        const told = learners.length ? ` Its ${learners.length} learner(s) were told it is no longer available.` : "";
+        const kept = paid ? ` ${paid} payment record(s) were kept for Finance.` : "";
+        return res.json({ success: true, message: `Deleted "${course.title}".${told}${kept}` });
     } catch (error) {
         return serverError(res, error);
     }

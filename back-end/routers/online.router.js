@@ -34,7 +34,12 @@ import {
 import { loadOnlineSettings } from "../utils/onlineSettings.js";
 import { forum_courses, list_topics, create_topic, get_topic, reply_topic, edit_post, remove_post, moderate_topic } from "../controllers/onlineForum.controller.js";
 import { rateLimit, byAddress } from "../middleware/security.js";
-import { verifyToken, requireRoles, requireProgram, requireArea } from "../middleware/auth.middleware.js";
+import { verifyToken, requireRoles, requireProgram, requireArea, requireRecentAuth } from "../middleware/auth.middleware.js";
+import { audited } from "../utils/audit.js";
+
+// Exports of personal data, deletions and settings: the password typed in the last few minutes, and a security log entry
+const sensitive = (type, options) => [requireRecentAuth, audited(type, undefined, options)];
+const exported = (type) => [requireRecentAuth, audited(type, (req) => ({ filter: Object.keys(req.query || {}).join(",") || "all" }))];
 import { signupUpload, lessonUpload, courseImageUpload, videoUpload } from "../config/upload.js";
 import { get_plan, save_plan, tick_topic, skip_day } from "../controllers/coursePlan.controller.js";
 import { list_quizzes, get_quiz, create_quiz, update_quiz, delete_quiz, control_quiz, quiz_results, quiz_live, answer_quiz } from "../controllers/quizzes.controller.js";
@@ -78,12 +83,12 @@ router.post("/classroom/lessons/:id/submit", students, submit_assignment);
 
 // Course fees: students pay after approval; admins confirm, record cash, waive and export
 router.post("/fees/card/verify", students, verify_fee_card);
-router.get("/fees/export.csv", adminsFor("fees"), export_fees);
+router.get("/fees/export.csv", adminsFor("fees"), exported("export.fees"), export_fees);
 router.get("/fees", adminsFor("fees"), list_fees);
 router.patch("/fees/:id", adminsFor("fees"), review_fee);
 router.post("/fees/:id/record", adminsFor("fees"), record_fee);
 router.post("/fees/:id/waive", adminsFor("fees"), waive_fee);
-router.post("/fees/:id/refund", adminsFor("refunds"), refund_fee);
+router.post("/fees/:id/refund", adminsFor("refunds"), sensitive("admin.fee_refund", { userTarget: false }), refund_fee);
 router.get("/fees/:id", students, my_fee);
 router.post("/fees/:id/pay", students, submit_fee);
 router.delete("/fees/:id/pay", students, cancel_fee);
@@ -106,11 +111,11 @@ router.put("/manage/courses/:id", adminsFor("courses"), manage_update);
 router.patch("/manage/courses/:id/publish", adminsFor("courses"), manage_publish);
 router.patch("/manage/courses/:id/cancel", adminsFor("courses"), manage_cancel);
 router.patch("/manage/courses/:id/review", adminsFor("courses"), manage_review);
-router.delete("/manage/courses/:id", adminsFor("courses"), manage_delete);
+router.delete("/manage/courses/:id", adminsFor("courses"), sensitive("admin.online_course_delete", { userTarget: false }), manage_delete);
 
 // Admins: applications
 router.get("/applications", adminsFor("applications"), list_applications);
-router.get("/applications/export.csv", adminsFor("applications"), export_applications);
+router.get("/applications/export.csv", adminsFor("applications"), exported("export.applications"), export_applications);
 router.patch("/applications/:id", adminsFor("applications"), review_application);
 router.get("/applications/:id/documents/:filename", adminsFor("applications"), application_document);
 
@@ -124,12 +129,12 @@ router.get("/live/:id/joined", staff, live_class_joined);
 
 // Students (admins: everyone; teachers: students in their courses)
 router.get("/students", staff, allow("teacherOnline.students"), list_students);
-router.get("/students/export.csv", staff, allow("teacherOnline.students"), export_students);
+router.get("/students/export.csv", staff, allow("teacherOnline.students"), exported("export.students"), export_students);
 router.get("/students/:id", staff, allow("teacherOnline.students"), student_profile);
 router.patch("/students/:id", adminsFor("students"), update_student);
 router.patch("/students/:id/status", adminsFor("students"), set_student_status);
 router.post("/students/:id/message", staff, allow("teacherOnline.messageStudents"), message_student);
-router.post("/enrollments/:id/remove", adminsFor("students"), remove_enrollment);
+router.post("/enrollments/:id/remove", adminsFor("students"), audited("admin.enrollment_remove", undefined, { userTarget: false }), remove_enrollment);
 router.post("/enrollments/:id/move", adminsFor("students"), move_enrollment);
 router.post("/enrollments/:id/complete", staff, allow("teacherOnline.completeStudents"), complete_enrollment);
 
@@ -184,21 +189,21 @@ router.patch("/lessons/:id/submissions/:student", staff, allow("teacherOnline.gr
 
 // Teachers (admins)
 router.get("/teachers", adminsFor("teachers"), list_teachers);
-router.post("/teachers", adminsFor("teachers"), create_teacher);
+router.post("/teachers", adminsFor("teachers"), audited("admin.teacher_create"), create_teacher);
 router.get("/teachers/:id", adminsFor("teachers"), teacher_profile);
 router.patch("/teachers/:id", adminsFor("teachers"), update_teacher);
 router.put("/teachers/:id/courses", adminsFor("teachers"), assign_courses);
-router.patch("/teachers/:id/status", adminsFor("teachers"), set_teacher_status);
-router.post("/teachers/:id/remove", adminsFor("teachers"), remove_teacher);
-router.delete("/teachers/:id", adminsFor("teachers"), delete_teacher);
+router.patch("/teachers/:id/status", adminsFor("teachers"), sensitive("admin.user_status"), set_teacher_status);
+router.post("/teachers/:id/remove", adminsFor("teachers"), sensitive("admin.teacher_remove"), remove_teacher);
+router.delete("/teachers/:id", adminsFor("teachers"), sensitive("admin.teacher_delete"), delete_teacher);
 router.post("/teachers/:id/message", adminsFor("teachers"), message_teacher);
 
 // Teacher salaries (admins) and a teacher's own payments
 router.get("/teacher-payments", adminsFor("payroll"), list_teacher_payments);
-router.get("/teacher-payments/export.csv", adminsFor("payroll"), export_teacher_payments);
-router.put("/teacher-payments", adminsFor("payroll"), save_teacher_payment);
-router.post("/teacher-payments/generate", adminsFor("payroll"), generate_payroll);
-router.delete("/teacher-payments/:id", adminsFor("payroll"), delete_teacher_payment);
+router.get("/teacher-payments/export.csv", adminsFor("payroll"), exported("export.teacher_payments"), export_teacher_payments);
+router.put("/teacher-payments", adminsFor("payroll"), audited("admin.payroll_save"), save_teacher_payment);
+router.post("/teacher-payments/generate", adminsFor("payroll"), audited("admin.payroll_generate"), generate_payroll);
+router.delete("/teacher-payments/:id", adminsFor("payroll"), sensitive("admin.payroll_delete", { userTarget: false }), delete_teacher_payment);
 router.get("/my-payments", teachers, my_payments);
 
 // Accountability: staff follow students, admins follow online teachers, everyone sees their own file
@@ -208,7 +213,7 @@ router.get("/accountability/me", [verifyToken, requireRoles("student", "teacher"
 router.get("/accountability/notes", staff, list_notes);
 router.post("/accountability/notes", staff, allow("teacherOnline.notes"), add_note);
 router.post("/accountability/notes/:id/acknowledge", [verifyToken, requireRoles("student", "teacher")], acknowledge_note);
-router.delete("/accountability/notes/:id", adminsFor("accountability"), delete_note);
+router.delete("/accountability/notes/:id", adminsFor("accountability"), audited("admin.note_delete", undefined, { userTarget: false }), delete_note);
 
 // Course forum: the course's students (enrolled, fee paid), its teachers and admins (checked per course in the controller)
 const forumMembers = [verifyToken, requireRoles("admin", "teacher", "student"), requireProgram("online"), allow("teacherOnline.forum", "student.forum")];
@@ -230,9 +235,9 @@ router.delete("/notifications/:id", verifyToken, delete_notification);
 
 // Settings (teachers read the attendance rules; admins change them) and reports
 router.get("/settings", staff, get_settings);
-router.put("/settings", adminsFor("settings"), update_settings);
+router.put("/settings", adminsFor("settings"), sensitive("admin.settings"), update_settings);
 router.get("/my-report", students, get_my_report);
 router.get("/reports", staff, allow("teacherOnline.reports"), get_report);
-router.get("/reports/export.csv", staff, allow("teacherOnline.reports"), export_report);
+router.get("/reports/export.csv", staff, allow("teacherOnline.reports"), exported("export.report"), export_report);
 
 export default router;

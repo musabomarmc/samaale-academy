@@ -32,6 +32,8 @@ import { serverError } from "../utils/http.js";
 import { adminAreasOf } from "../config/adminAccess.js";
 import { permissionsOf } from "../utils/rbac.js";
 import { videoAccessOf } from "../utils/videoAccess.js";
+import { audit, securityAlert } from "../utils/audit.js";
+import { inform } from "../utils/notify.js";
 
 const SIGNUP_ROLES = ["student", "teacher", "admin"];
 // Teachers do not sign up on the website: the academy registers them (Online → Teachers)
@@ -52,12 +54,47 @@ const cookieOptions = {
 // "Remember me" keeps the cookie for 30 days; otherwise it is a browser-session cookie (token valid 1 day).
 // Each sign-in is a device session; beyond maxDevices() the least recently used device is signed out.
 const startSession = async (req, res, user, remember) => {
+    // A device (browser + system) this account has not used lately: the owner is told (email + notification)
+    const device = describeDevice(req.headers["user-agent"]);
+    const [known, usedBefore] = await Promise.all([sessionTable.exists({ user: user._id, device }), sessionTable.exists({ user: user._id })]);
     const sid = await createSession(req, user, remember ? REMEMBER_AGE : 24 * 60 * 60 * 1000);
+    audit(req, "auth.sign_in", { actor: user, target: user, details: { device } });
+    if (!known && usedBefore) notifyNewDevice(req, user, device);
     if (req.lang && user.language !== req.lang) await userTable.updateOne({ _id: user._id }, { language: req.lang });
     const token = jwt.sign({ id: user._id.toString(), sid }, process.env.JWT_SECRET, { expiresIn: remember ? "30d" : "1d", algorithm: "HS256" });
     // The token lives only in this httpOnly cookie: page scripts (and so XSS) can never read it
     res.cookie("access_token", token, { ...cookieOptions, maxAge: remember ? REMEMBER_AGE : undefined });
 };
+
+// "New sign-in to your account": email and in-app notification, a security log entry, and an alert for admin accounts
+const notifyNewDevice = (req, user, device) => {
+    audit(req, "auth.new_device", { actor: user, target: user, result: "info", details: { device } });
+    if (user.role === "admin") securityAlert(`new-device:${user._id}`, `admin account ${user.email} signed in on a new device (${device}, address ${req.ip})`);
+    const when = new Date().toUTCString();
+    inform(user._id, { type: "account", title: "New sign-in to your account", body: `${device} · ${when}. If this was not you, change your password and sign out the other devices in Settings.`, link: "/settings" });
+    if (!emailConfigured()) return;
+    transporter.sendMail({
+        from: process.env.EMAIL,
+        to: user.email,
+        subject: "New sign-in to your Samaale Academy account",
+        text: [
+            `Hello ${user.firstName || ""},`.trim(),
+            "",
+            "Your Samaale Academy account was just signed in on a device it has not used recently:",
+            `Device: ${device}`,
+            `Address: ${req.ip}`,
+            `Time: ${when}`,
+            "",
+            "If this was you, there is nothing to do.",
+            "If it was not you, change your password now (Settings → Security), sign out the other devices there, and contact us.",
+            "",
+            "Samaale Academy"
+        ].join("\n")
+    }).catch((error) => console.error("Could not send new-device notice:", error.message));
+};
+
+// Admins always sign in with a second step (a code emailed to them); other people when they switched it on
+export const twoFactorOn = (user) => user?.role === "admin" || user?.security?.twoFactor === true;
 
 // Remove secrets before sending a user to the client
 // (resetCode / resetCodeExpires: fields of the old reset flow that older user documents may still hold)
@@ -442,10 +479,15 @@ export const sign_in = async (req, res) => {
         // Admin attempts are written to the audit log before answering
         const fail = async (status, message, reason, extra = {}) => {
             if (isAdminAttempt) await logAdminAttempt(req, { user, identifier, success: false, reason });
+            audit(req, "auth.sign_in", { result: "failure", actor: user, target: user, identifier, details: { reason } });
             return res.status(status).json({ success: false, message, ...extra });
         };
         const wrong = async (reason) => {
-            await recordLoginFailure(identifier);
+            if (await recordLoginFailure(identifier)) {
+                // the account name is now locked for a while (from every address)
+                audit(req, "auth.locked", { result: "failure", actor: user, target: user, identifier });
+                if (user?.role === "admin") securityAlert(`locked:${user._id}`, `admin account ${user.email} was locked after repeated wrong sign-ins (last address ${req.ip})`);
+            }
             return fail(401, otp ? INVALID_CODE : INVALID_LOGIN, reason);
         };
 
@@ -458,7 +500,8 @@ export const sign_in = async (req, res) => {
         }
 
         if (otp) {
-            if (user.role === "admin") return wrong("otp_mode");
+            // accounts with a second step sign in with their password (the emailed code is that second step)
+            if (twoFactorOn(user)) return wrong("otp_mode");
             const otpError = await checkOtp(user.email, "login", otp);
             if (otpError) return wrong("bad_otp");
         } else if (!await bcrypt.compare(password, user.password)) {
@@ -470,12 +513,13 @@ export const sign_in = async (req, res) => {
         const block = accountBlock(user);
         if (block) return fail(block.status, block.message, block.code.toLowerCase(), { code: block.code });
 
-        if (user.role === "admin") {
+        if (twoFactorOn(user)) {
             await issueOtp(user.email, "two_factor").catch((error) => {
                 // a code was sent less than a minute ago: the admin can use that one
                 if (!(error instanceof OtpError)) throw error;
             });
-            await logAdminAttempt(req, { user, identifier, success: true, reason: "password_ok_2fa_sent" });
+            if (user.role === "admin") await logAdminAttempt(req, { user, identifier, success: true, reason: "password_ok_2fa_sent" });
+            audit(req, "auth.two_factor_sent", { result: "info", actor: user, target: user, identifier });
             const twoFactorToken = jwt.sign(
                 { id: user._id.toString(), purpose: "2fa", remember: !!remember },
                 process.env.JWT_SECRET,
@@ -505,7 +549,7 @@ const readTwoFactorUser = async (twoFactorToken) => {
     const payload = jwt.verify(twoFactorToken || "", process.env.JWT_SECRET, JWT_OPTIONS);
     if (payload.purpose !== "2fa") throw new Error("Wrong token");
     const user = await userTable.findById(payload.id);
-    if (!user || user.role !== "admin" || accountBlock(user)) throw new Error("Not allowed");
+    if (!user || !twoFactorOn(user) || accountBlock(user)) throw new Error("Not allowed");
     return { user, remember: payload.remember };
 };
 
@@ -528,8 +572,11 @@ export const verify_two_factor = async (req, res) => {
     try {
         const { user, remember } = session;
         const otpError = await checkOtp(user.email, "two_factor", code);
-        await logAdminAttempt(req, { user, identifier: user.email, success: !otpError, reason: otpError ? "bad_2fa_code" : "signed_in" });
-        if (otpError) return res.status(401).json({ success: false, message: otpError });
+        if (user.role === "admin") await logAdminAttempt(req, { user, identifier: user.email, success: !otpError, reason: otpError ? "bad_2fa_code" : "signed_in" });
+        if (otpError) {
+            audit(req, "auth.two_factor", { result: "failure", actor: user, target: user, identifier: user.email });
+            return res.status(401).json({ success: false, message: otpError });
+        }
 
         await startSession(req, res, user, remember);
         return res.status(200).json({
@@ -609,6 +656,7 @@ export const remove_session = async (req, res) => {
     try {
         const result = await revokeSessions({ user: req.user.id, sid: req.params.id }, "removed");
         if (!result.modifiedCount) return res.status(404).json({ success: false, message: "Device not found" });
+        audit(req, "session.revoked", { target: req.user.id, details: { scope: "one" } });
         return res.json({ success: true, message: "Device signed out" });
     } catch (error) {
         return serverError(res, error);
@@ -619,6 +667,7 @@ export const remove_session = async (req, res) => {
 export const remove_other_sessions = async (req, res) => {
     try {
         const result = await revokeSessions({ user: req.user.id, sid: { $ne: req.sessionId } }, "removed");
+        audit(req, "session.revoked", { target: req.user.id, details: { scope: "others", count: result.modifiedCount } });
         return res.json({ success: true, message: result.modifiedCount ? `Signed out ${result.modifiedCount} other device${result.modifiedCount === 1 ? "" : "s"}` : "No other devices were signed in" });
     } catch (error) {
         return serverError(res, error);
@@ -718,6 +767,7 @@ export const change_password = async (req, res) => {
         if (!user) return res.status(404).json({ success: false, message: "User not found" });
 
         if (!currentPassword || !await bcrypt.compare(currentPassword, user.password)) {
+            audit(req, "auth.password_change", { result: "failure", actor: user, target: user, details: { reason: "wrong_current_password" } });
             return res.status(400).json({ success: false, message: "Your current password is incorrect" });
         }
 
@@ -734,6 +784,7 @@ export const change_password = async (req, res) => {
             passwordResetTable.deleteMany({ user: user._id })
         ]);
         sendPasswordChangedNotice(user, req);
+        audit(req, "auth.password_change", { actor: user, target: user });
         return res.json({ success: true, message: "Password changed. Your other devices were signed out." });
     } catch (error) {
         return serverError(res, error);
@@ -949,7 +1000,9 @@ export const forgot_password = async (req, res) => {
     // answer time cannot reveal whether an account exists either.
     res.json(RESET_SENT);
     try {
-        const user = await userTable.findOne({ email }, "email firstName");
+        const user = await userTable.findOne({ email }, "email firstName role fullName");
+        // logged either way, so repeated requests for many addresses show up in the security log
+        audit(req, "auth.reset_requested", { result: user ? "info" : "failure", actor: user, target: user, identifier: email });
         if (user) await createResetLink(req, user);
     } catch (error) {
         console.error("Could not send password reset link:", error.message);
@@ -1014,10 +1067,69 @@ export const reset_password = async (req, res) => {
         await clearLoginFailures(user.email);
         if (user.username) await clearLoginFailures(user.username);
         sendPasswordChangedNotice(user, req);
+        audit(req, "auth.password_reset", { actor: user, target: user });
 
         return res
             .clearCookie("access_token", { ...cookieOptions, maxAge: undefined })
             .json({ success: true, message: "Your password has been reset. You can now sign in with your new password." });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// ---------- Confirm it is you (before risky actions) ----------
+
+// POST /api/auth/confirm-password  { password } — the password again on this device, so the next REAUTH_MINUTES
+// of risky actions (roles, suspensions, exports, deletions, security settings) can go ahead
+export const confirm_password = async (req, res) => {
+    try {
+        const user = await userTable.findById(req.user.id);
+        if (!user || accountBlock(user)) return res.status(403).json({ success: false, message: "This account is no longer active" });
+        const ok = typeof req.body.password === "string" && await bcrypt.compare(req.body.password, user.password);
+        if (!ok) {
+            audit(req, "auth.reauth", { result: "failure", actor: user, target: user });
+            if (await recordLoginFailure(user.email)) {
+                // too many wrong passwords even while signed in: lock the account name and end this device's session
+                audit(req, "auth.locked", { result: "failure", actor: user, target: user, identifier: user.email });
+                await revokeSessions({ sid: req.sessionId, user: user._id }, "removed");
+                if (user.role === "admin") securityAlert(`locked:${user._id}`, `admin account ${user.email} was locked after repeated wrong password confirmations (address ${req.ip})`);
+            }
+            return res.status(400).json({ success: false, message: "That password is not correct" });
+        }
+        await sessionTable.updateOne({ sid: req.sessionId, user: user._id }, { reauthAt: new Date() });
+        audit(req, "auth.reauth", { actor: user, target: user });
+        return res.json({ success: true, message: "Confirmed" });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};
+
+// PATCH /api/auth/two-factor  { enabled, password } — students and teachers switch the emailed sign-in code on or off
+// (admins always have it). Needs the password; the owner is told by email.
+export const set_two_factor = async (req, res) => {
+    const enabled = req.body.enabled === true;
+    try {
+        const user = await userTable.findById(req.user.id);
+        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+        if (user.role === "admin") return res.status(400).json({ success: false, message: "Admins always sign in with a code; it cannot be turned off" });
+        if (typeof req.body.password !== "string" || !await bcrypt.compare(req.body.password, user.password)) {
+            audit(req, "auth.two_factor_change", { result: "failure", actor: user, target: user });
+            return res.status(400).json({ success: false, message: "That password is not correct" });
+        }
+        user.security = { ...(user.security?.toObject?.() || user.security || {}), twoFactor: enabled };
+        await user.save();
+        audit(req, "auth.two_factor_change", { actor: user, target: user, details: { enabled } });
+        if (emailConfigured()) {
+            transporter.sendMail({
+                from: process.env.EMAIL, to: user.email,
+                subject: enabled ? "2-step sign-in is on for your Samaale Academy account" : "2-step sign-in was turned off for your Samaale Academy account",
+                text: [`Hello ${user.firstName || ""},`.trim(), "",
+                    enabled ? "From now on, signing in also needs a 6-digit code we email to you." : "Signing in no longer needs an emailed code.",
+                    `Device: ${describeDevice(req.headers["user-agent"])} · ${new Date().toUTCString()}`, "",
+                    "If you did not do this, change your password now and contact us.", "", "Samaale Academy"].join("\n")
+            }).catch((error) => console.error("Could not send 2FA notice:", error.message));
+        }
+        return res.json({ success: true, message: enabled ? "2-step sign-in is on" : "2-step sign-in is off", data: publicUser(user) });
     } catch (error) {
         return serverError(res, error);
     }

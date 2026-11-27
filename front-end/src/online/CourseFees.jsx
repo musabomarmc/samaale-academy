@@ -10,6 +10,7 @@ import { formatSomaliTime } from "../utils/paymentSms.js";
 import { useT } from "../i18n/online.js";
 import { adminCan } from "../utils/roles.js";
 import { StudentStatement } from "../admin/financeParts.jsx";
+import ExportLink from "../components/ExportLink.jsx";
 
 const TABS = [["pending", "Waiting"], ["unpaid", "Not paid"], ["paid", "Paid"], ["waived", "Waived"]];
 const RECORD_METHODS = ["cash", "bank", "evc", "merchant", "zaad", "sahal", "edahab"];
@@ -229,7 +230,7 @@ const CourseFees = () => {
     return (
         <Page>
             <PageHeading title={t("Course fees")} text={t("Students of paid courses pay after their application is approved. Their classroom opens once the fee is confirmed.")}>
-                <a href={`/api/online/fees/export.csv?${query}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("Export (Excel)")}</a>
+                <ExportLink href={`/api/online/fees/export.csv?${query}`} className={secondaryButton}><Download className="h-4 w-4" /> {t("Export (Excel)")}</ExportLink>
             </PageHeading>
 
             {totals && (

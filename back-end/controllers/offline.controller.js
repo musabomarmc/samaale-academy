@@ -15,7 +15,7 @@ import { COURSE_IMAGE_DIR, COURSE_IMAGE_RE, COURSE_VIDEO_DIR, MATERIAL_DIR, mayU
 import { readResources, sendMaterial } from "../utils/lessonMaterials.js";
 import { studentMayOpenCourse } from "./courseVideos.controller.js";
 import { signedInAccount } from "../middleware/auth.middleware.js";
-import { lessonCount, loadSelfPacedCourses } from "../utils/selfPacedCourses.js";
+import { lessonCount, loadSelfPacedCourses, ownsCourse } from "../utils/selfPacedCourses.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
 import { parseVideoLink, VIDEO_LINK_HELP } from "../utils/videoLink.js";
@@ -187,7 +187,7 @@ export const manage_courses = async (req, res) => {
     try {
         const admin = req.account.role === "admin";
         const [custom, videos, buyers, starters] = await Promise.all([
-            offlineCourseTable.find(admin ? {} : { $or: [{ status: "published" }, { createdBy: req.account._id }] }).sort({ updatedAt: -1 }).populate("createdBy", "fullName").lean(),
+            offlineCourseTable.find(admin ? {} : { $or: [{ status: "published" }, { createdBy: req.account._id }, { instructorId: req.account._id }] }).sort({ updatedAt: -1 }).populate("createdBy", "fullName").lean(),
             courseVideoTable.aggregate([{ $match: { status: { $in: ["approved", "pending"] } } }, { $group: { _id: { course: "$course", status: "$status" }, n: { $sum: 1 } } }]),
             coursePurchaseTable.aggregate([{ $match: { status: "active" } }, { $group: { _id: "$course", n: { $sum: 1 } } }]),
             progressTable.aggregate([{ $group: { _id: "$course", n: { $sum: 1 } } }])
@@ -198,7 +198,9 @@ export const manage_courses = async (req, res) => {
             success: true,
             data: custom.map((c) => ({
                 ...shapeManage(c), sections: undefined, videos: videoCount(c.slug, "approved"), pendingVideos: videoCount(c.slug, "pending"),
-                learners: countOf(starters, c.slug), buyers: countOf(buyers, c.slug)
+                learners: countOf(starters, c.slug), buyers: countOf(buyers, c.slug),
+                // the teacher's own course (created by them or they are its instructor): only these take their videos
+                mine: ownsCourse(req.account, c)
             })),
             pending: admin ? custom.filter((c) => c.status === "pending").length : 0
         });

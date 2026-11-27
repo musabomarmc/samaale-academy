@@ -9,6 +9,9 @@ import { useT } from "../i18n/online.js";
 // Admin → Teacher videos: which teachers may upload lesson videos and which may add video links.
 // The server enforces it; videos already in a lesson stay until the teacher or an admin removes them.
 
+// A teacher of both sides shows under Online and under Self-paced
+const inSide = (x, program) => program === "all" || x.program === program || x.program === "both";
+
 const PROGRAMS = [
     { key: "all", label: "All teachers", Icon: Users },
     { key: "online", label: "Online", Icon: MonitorPlay },
@@ -62,11 +65,11 @@ const TeacherVideos = () => {
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return (teachers || []).filter((x) => (program === "all" || x.program === program)
+        return (teachers || []).filter((x) => inSide(x, program)
             && (!q || [x.fullName, x.email, x.employeeId].some((v) => String(v || "").toLowerCase().includes(q))));
     }, [teachers, program, query]);
 
-    const inProgram = (teachers || []).filter((x) => program === "all" || x.program === program);
+    const inProgram = (teachers || []).filter((x) => inSide(x, program));
     const count = (kind) => inProgram.filter((x) => x.videoAccess[kind]).length;
     const blocked = inProgram.filter((x) => !x.videoAccess.upload && !x.videoAccess.link).length;
 
@@ -138,7 +141,7 @@ const TeacherVideos = () => {
                                         <span className="min-w-0">
                                             <span className="flex flex-wrap items-center gap-1.5">
                                                 <span className="truncate font-semibold text-gray-900 dark:text-white">{x.fullName}</span>
-                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${x.program === "offline" ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"}`}>{x.program === "offline" ? t("Self-paced") : t("Online")}</span>
+                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${x.program === "both" ? "bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300" : x.program === "offline" ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"}`}>{x.program === "both" ? t("Online & self-paced") : x.program === "offline" ? t("Self-paced") : t("Online")}</span>
                                                 {x.status === "suspended" && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase text-gray-500 dark:bg-gray-800">{t("Suspended")}</span>}
                                                 {none && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{t("No videos")}</span>}
                                             </span>

@@ -12,6 +12,7 @@
     "test": "node --test --test-concurrency=1 \"back-end/tests/*.test.js\"",
     "lint": "npm run lint --prefix front-end",
     "backup": "node back-end/scripts/backup.js",
+    "backup:decrypt": "node back-end/scripts/backup-decrypt.js",
     "samples:add": "node back-end/scripts/samples.js",
     "samples:remove": "node back-end/scripts/samples.js --remove",
     "turn:check": "node back-end/scripts/turn-check.js",

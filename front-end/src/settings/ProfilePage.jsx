@@ -6,7 +6,7 @@ import {
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
-import { adminCan, dashboardPath, displayName, roleLabel } from "../utils/roles.js";
+import { adminCan, dashboardPath, displayName, roleLabel, teacherProgram } from "../utils/roles.js";
 import { courses } from "../offline/courses.js";
 import { useT, formatDate } from "../i18n/online.js";
 
@@ -58,7 +58,23 @@ const ProfilePage = () => {
     if (!user) return null;
     const tone = TONES[user.role] || TONES.student;
     const s = user.student || {}, tch = user.teacher || {}, a = user.admin || {};
-    const offlineTeacher = user.role === "teacher" && tch.program === "offline";
+    const side = teacherProgram(user);   // teachers: "online", "offline" or "both"
+    const OFFLINE_LINKS = [
+        ["/offline/courses", BookOpen, "My courses", "Self-paced courses you created", "bg-violet-50 text-violet-600 dark:bg-violet-950/50"],
+        ["/offline/videos", PlayCircle, "Course videos", "Upload lesson videos", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"],
+        ["/offline/dashboard", LayoutDashboard, "Report", "How your courses are doing", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"]
+    ];
+    const ONLINE_LINKS = [
+        ["/online/dashboard", LayoutDashboard, "Dashboard", "Today's classes and work", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"],
+        ["/online/manage", BookOpen, "My courses", "Start a class, lessons and students", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"],
+        ["/online/my-payments", Briefcase, "My payments", "Your monthly salary", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"]
+    ];
+    const BOTH_LINKS = [
+        ["/online/manage", MonitorPlay, "My online courses", "Start a class, lessons and students", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"],
+        ["/offline/courses", BookOpen, "My self-paced courses", "Self-paced courses you created", "bg-violet-50 text-violet-600 dark:bg-violet-950/50"],
+        ["/offline/videos", PlayCircle, "Course videos", "Upload lesson videos", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"],
+        ["/online/my-payments", Briefcase, "My payments", "Your monthly salary (online teaching)", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"]
+    ];
 
     // a few missing details, so the profile is complete
     const missing = [!user.avatar && t("a photo"), !user.phone && t("a phone number"), !user.country && t("your country"), user.role === "teacher" && !tch.bio && t("a short bio")].filter(Boolean);
@@ -68,18 +84,11 @@ const ProfilePage = () => {
         ["/online/classroom", MonitorPlay, "My classroom", "Your online courses and lessons", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"],
         ["/online/my-applications", ClipboardList, "My applications", "Courses you applied for and fees", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"],
         ["/my-plan", Crown, "My plan", "Your plan and payments", "bg-violet-50 text-violet-600 dark:bg-violet-950/50"]
-    ] : user.role === "teacher" ? (offlineTeacher ? [
-        ["/offline/courses", BookOpen, "My courses", "Self-paced courses you created", "bg-violet-50 text-violet-600 dark:bg-violet-950/50"],
-        ["/offline/videos", PlayCircle, "Course videos", "Upload lesson videos", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"],
-        ["/offline/dashboard", LayoutDashboard, "Report", "How your courses are doing", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"]
-    ] : [
-        ["/online/dashboard", LayoutDashboard, "Dashboard", "Today's classes and work", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"],
-        ["/online/manage", BookOpen, "My courses", "Start a class, lessons and students", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"],
-        ["/online/my-payments", Briefcase, "My payments", "Your monthly salary", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"]
-    ]) : [
+    ] : user.role === "teacher" ? ({ offline: OFFLINE_LINKS, both: BOTH_LINKS }[side] || ONLINE_LINKS) : [
         ["/admin/dashboard", LayoutDashboard, "Admin dashboard", "The academy at a glance", "bg-rose-50 text-rose-600 dark:bg-rose-950/50"],
         ...(adminCan(user, "users") ? [["/admin/users", Users, "Users", "Accounts and roles", "bg-blue-50 text-blue-600 dark:bg-blue-950/50"]] : []),
-        ...(adminCan(user, "admins") ? [["/admin/roles", KeyRound, "Roles & permissions", "What every role may do", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"]] : [])
+        ...(adminCan(user, "admins") ? [["/admin/roles", KeyRound, "Roles & permissions", "What every role may do", "bg-amber-50 text-amber-600 dark:bg-amber-950/50"]] : []),
+        ...(adminCan(user, "loginLogs") ? [["/admin/security", ShieldCheck, "Security", "Sign-ins, lockouts and admin actions", "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50"]] : [])
     ];
 
     return (
@@ -105,7 +114,7 @@ const ProfilePage = () => {
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${tone.soft}`}>
                                 {user.role === "admin" ? <ShieldCheck className="h-3.5 w-3.5" /> : user.role === "teacher" ? <Briefcase className="h-3.5 w-3.5" /> : <GraduationCap className="h-3.5 w-3.5" />}
-                                {roleLabel(user)}{user.role === "teacher" ? ` · ${offlineTeacher ? t("Self-paced courses") : t("Online courses")}` : ""}
+                                {roleLabel(user)}{user.role === "teacher" ? ` · ${{ offline: t("Self-paced courses"), both: t("Online & self-paced courses") }[side] || t("Online courses")}` : ""}
                             </span>
                             {user.status !== "active" && <StatusBadge status={user.status} />}
                             {user.createdAt && <span className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><CalendarDays className="h-3.5 w-3.5" /> {t("Member since {{date}}", { date: formatDate(user.createdAt, { month: "long", year: true }) })}</span>}

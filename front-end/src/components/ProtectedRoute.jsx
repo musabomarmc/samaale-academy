@@ -1,9 +1,9 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useApi } from "../context/api.context.jsx";
 import { useRbac } from "../context/rbac.context.jsx";
-import { adminCan } from "../utils/roles.js";
+import { adminCan, teaches } from "../utils/roles.js";
 
-// program: "online" | "offline" keeps teachers of the other side out (admins and everyone else pass)
+// program: "online" | "offline" keeps teachers of the other side out (admins, everyone else and teachers of both sides pass)
 const ProtectedRoute = ({ requiredRoles, program }) => {
     const { user, signedOutAt } = useApi();
     const { hasAnyRole } = useRbac();
@@ -20,7 +20,7 @@ const ProtectedRoute = ({ requiredRoles, program }) => {
         return <Navigate to="/unauthorized" replace />;
     }
 
-    if (program && user.role === "teacher" && (user.teacher?.program === "offline" ? "offline" : "online") !== program) {
+    if (program && user.role === "teacher" && !teaches(user, program)) {
         return <Navigate to="/unauthorized" replace />;
     }
 

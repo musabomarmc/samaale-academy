@@ -1,5 +1,62 @@
 # Security audit — Samaale Academy
 
+## Second review — 26 November 2026
+
+Scope: the whole system again (authentication, access control, sessions, uploads, admin actions, monitoring, backups,
+the live server from outside), against a full checklist (OWASP Top 10 and account-security practice). Everything from
+the first audit below was re-checked and still holds; this round added what was missing.
+
+### Found and fixed
+
+| Issue | Severity | Fix |
+|---|---|---|
+| Offline teachers could see every course's videos and upload replacements into other teachers' courses | High | Videos (list, watch, upload) limited to the teacher's own courses (created or instructor); admins see all. Tests: `teacherSides.test.js` |
+| No record of admin actions (role changes, suspensions, permission changes, refunds, deletions, data exports) | High | Append-only security log (`security_events`): who, what, when, result, address, device. The app cannot change or delete entries (model hooks refuse it); entries expire after `SECURITY_LOG_DAYS` (730) |
+| Risky admin actions needed only a signed-in session (a stolen cookie or an unlocked computer was enough) | High | "Confirm it's you": roles, admin levels, suspensions, permissions, invites, refunds, finance deletions, settings, payroll deletion, teacher removal and every CSV export of personal data need the password typed in the last `REAUTH_MINUTES` (15). The website asks for it and repeats the action |
+| Sign-in attempts were recorded only for admins | Medium | Every role's sign-ins, failures (with the reason), lockouts, password changes and resets, reset requests, 2FA changes and wrong codes are logged |
+| No warning when an account signs in on a new device | Medium | Email + in-app notice to the owner; alert to `ALERT_WEBHOOK_URL` for admin accounts |
+| Repeated attacks were not reported | Medium | Admin account locked or on a new device → webhook alert; refused requests (wrong role, level, permission) logged, once per person and address every 10 minutes |
+| No way for an admin to end a compromised account's sessions without suspending it | Medium | Admin → Users → "Sign out everywhere" (admins' sessions: super admins only) |
+| 2-step sign-in only for admins | Medium | Students and teachers can switch on the emailed code in Settings → Security & devices (needs the password; the owner is emailed). With it on, the email-code-only sign-in is refused |
+| Database backups were stored unencrypted | Medium | `BACKUP_ENCRYPTION_KEY` encrypts each backup (AES-256-GCM, scrypt key, tamper-checked); files and folder readable by the owner only; `npm run backup:decrypt` for restores; `check-env` warns when no key is set |
+| No security overview for administrators | Low | Admin → Security (super admins): 24 h / 7 day counts, addresses with many failed sign-ins (password guessing across accounts), recent serious events, searchable log |
+| nginx shows its version in every answer (`Server: nginx/1.24.0 (Ubuntu)`) | Low | Server setting: `server_tokens off;` (steps below) |
+
+### Checked and found safe (this round)
+
+| Area | Result |
+|---|---|
+| Dependencies | `npm audit`: 0 vulnerabilities in the server and the website |
+| Live site from outside | https with HSTS (1 year), http → https redirect, CSP, `X-Frame-Options`/`frame-ancestors` (clickjacking), `nosniff`, referrer and permissions policies all present; `/.env`, `/.git/config`, `/logs/…`, `package.json` return the website page, never the files; admin APIs answer 401 without a session |
+| SSRF | The server only calls fixed addresses (WaafiPay, the alert webhook, Gemini); nothing fetches an address a user typed |
+| Passwords | bcrypt cost 12, one strength rule everywhere, reset links single-use / 30 min / hashed; Argon2id was not needed (bcrypt 12 is accepted practice and changing it would force every password change) |
+| Sessions | Server-side, `HttpOnly` + `Secure` + `SameSite=Lax`, a new session id at every sign-in (no fixation), ended on sign-out, password change/reset, suspension and role change; idle sign-out (Online → Settings); device list and "sign out other devices" for every user |
+
+### Tests
+
+`back-end/tests/securityLog.test.js` (6 tests): every role's sign-ins and failures logged without passwords, lockout
+logged, only super admins read the log and nothing can delete it, refused access logged, a risky action needs the
+password after 15 minutes (wrong password refused and logged, right one lets it through, the action logged with actor,
+target and result), exports need it too, new-device notice, optional 2-step sign-in end to end, admin "sign out
+everywhere". The append-only rule and the backup encryption (round trip, wrong key, tampered file) were checked by
+hand. Full suite: see the run in the hand-over.
+
+### Still needs you (server and accounts)
+
+1. **Set `BACKUP_ENCRYPTION_KEY`** in the server's `.env` (a long random passphrase) and save a copy in a password
+   manager. Without the copy, encrypted backups cannot be restored.
+2. **Hide the nginx version:** add `server_tokens off;` inside `http { }` in `/etc/nginx/nginx.conf`, then
+   `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Set `ALERT_WEBHOOK_URL`** so lockouts and new devices on admin accounts reach you (Slack / Discord / Google Chat).
+4. **Run `sudo bash deploy/security-check.sh https://samaaleacademy.com`** on the server and fix every FAIL
+   (firewall, MongoDB password and bind address, SSH settings, file permissions).
+5. **Copy backups off the server** (`BACKUP_REMOTE`) and restore one test backup each month.
+6. **Optional, later:** authenticator-app codes (TOTP) with recovery codes as a stronger alternative to emailed codes.
+
+---
+
+## First audit
+
 Audit date: 11 November 2026. Scope: the whole application (Express API, React website, live-room WebSocket,
 uploads, configuration and dependencies), reviewed as if it were about to go public on the internet.
 

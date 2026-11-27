@@ -18,6 +18,7 @@ import { rbac, saveRbac } from "../utils/rbac.js";
 import { AREA_INFO, ROLE_PERMISSIONS } from "../config/permissions.js";
 import { ADMIN_AREAS } from "../config/adminAccess.js";
 import { videoAccessOf } from "../utils/videoAccess.js";
+import { programOf, teachesIn } from "../middleware/auth.middleware.js";
 
 
 const isSuperAdmin = (account) => account.admin?.accessLevel === "super_admin";
@@ -265,15 +266,15 @@ export const set_user_status = async (req, res) => {
 };
 
 
-// PATCH /api/admin/users/:id/role  { role: "student" | "teacher" | "admin", program?: "online" | "offline", accessLevel? }
-// Teachers need a program (online or offline) and get an employee ID; admins get an access level and sign in with an
+// PATCH /api/admin/users/:id/role  { role: "student" | "teacher" | "admin", program?: "online" | "offline" | "both", accessLevel? }
+// Teachers need a program (online, offline or both) and get an employee ID; admins get an access level and sign in with an
 // emailed code. Making or changing an admin is for super admins. The user is signed out so the new role applies at once.
 export const ROLES = ["student", "teacher", "admin"];
 export const set_user_role = async (req, res) => {
     const { role, program } = req.body;
     const accessLevel = req.body.accessLevel || "standard";
     if (!ROLES.includes(role)) return res.status(400).json({ success: false, message: "Choose student, teacher or admin" });
-    if (role === "teacher" && !["online", "offline"].includes(program)) return res.status(400).json({ success: false, message: "Choose whether the teacher teaches online or offline (self-paced) courses" });
+    if (role === "teacher" && !["online", "offline", "both"].includes(program)) return res.status(400).json({ success: false, message: "Choose whether the teacher teaches online courses, offline (self-paced) courses or both" });
     if (role === "admin" && !ACCESS_LEVELS.includes(accessLevel)) return res.status(400).json({ success: false, message: "Invalid access level" });
     if (req.params.id === req.account._id.toString()) return res.status(400).json({ success: false, message: "You cannot change your own role" });
     try {
@@ -284,7 +285,7 @@ export const set_user_role = async (req, res) => {
         if ((user.role === "admin" || role === "admin") && !isSuperAdmin(req.account)) {
             return res.status(403).json({ success: false, message: "Only a super admin can make someone an admin or change an admin's role" });
         }
-        const sameProgram = role !== "teacher" || user.teacher?.program === program;
+        const sameProgram = role !== "teacher" || programOf(user) === program;
         if (user.role === role && sameProgram) return res.json({ success: true, message: "Role unchanged", data: publicUser(user) });
         // Always keep at least one active super admin
         if (user.role === "admin" && role !== "admin" && user.admin?.accessLevel === "super_admin") {
@@ -293,9 +294,9 @@ export const set_user_role = async (req, res) => {
         }
 
         const was = user.role;
-        // A teacher who stops teaching (or moves to self-paced courses) leaves their online courses
+        // A teacher who stops teaching online (no longer a teacher, or self-paced courses only) leaves their online courses
         let unassigned = 0;
-        if (was === "teacher" && (role !== "teacher" || program === "offline") && user.teacher?.program !== "offline") {
+        if (was === "teacher" && (role !== "teacher" || program === "offline") && teachesIn(user, "online")) {
             const result = await onlineCourseTable.updateMany({ teachers: user._id }, { $pull: { teachers: user._id } });
             unassigned = result.modifiedCount || 0;
         }
@@ -314,7 +315,7 @@ export const set_user_role = async (req, res) => {
         await user.save();
         await revokeSessions({ user: user._id }, "role_changed");
 
-        const label = role === "teacher" ? `${program === "offline" ? "an offline (self-paced)" : "an online"} teacher` : `a${role === "admin" ? "n admin" : " student"}`;
+        const label = role === "teacher" ? `${{ offline: "an offline (self-paced)", both: "an online and offline (self-paced)" }[program] || "an online"} teacher` : `a${role === "admin" ? "n admin" : " student"}`;
         inform(user._id, { type: "account", title: "Your role has changed", body: `You are now ${label} at Samaale Academy. Please sign in again.` });
         transporter.sendMail({
             from: process.env.EMAIL, to: user.email, subject: "Your Samaale Academy role has changed",
@@ -351,7 +352,7 @@ export const get_rbac = async (req, res) => {
                 elevated: count((c) => c.role === "admin" && c.level === "elevated"),
                 standard: count((c) => c.role === "admin" && !["super_admin", "elevated"].includes(c.level)),
                 teacherOnline: count((c) => c.role === "teacher" && c.program !== "offline"),
-                teacherOffline: count((c) => c.role === "teacher" && c.program === "offline"),
+                teacherOffline: count((c) => c.role === "teacher" && ["offline", "both"].includes(c.program)),
                 student: count((c) => c.role === "student")
             }
         });
@@ -403,7 +404,7 @@ export const set_access_level = async (req, res) => {
 // Which teachers may add an uploaded video and which a video link to their lessons (online and self-paced).
 const teacherVideoRow = (t) => ({
     _id: t._id, fullName: t.fullName, email: t.email, avatar: t.avatar, status: t.status,
-    program: t.teacher?.program === "offline" ? "offline" : "online", employeeId: t.teacher?.employeeId,
+    program: programOf(t), employeeId: t.teacher?.employeeId,
     videoAccess: videoAccessOf(t)
 });
 const accessPatch = (body) => {
@@ -436,7 +437,7 @@ export const set_teacher_video_access = async (req, res) => {
             type: "account",
             title: "Your lesson upload options changed",
             body: allowed.length ? `You can now add: ${allowed.join(" and ")}.` : "Adding videos and programs to lessons is turned off for your account. Ask an admin if you need it.",
-            link: teacher.teacher?.program === "offline" ? "/offline/dashboard" : "/teacher/dashboard"
+            link: programOf(teacher) === "offline" ? "/offline/dashboard" : "/teacher/dashboard"
         });
         return res.json({ success: true, message: "Saved", data: teacherVideoRow(teacher) });
     } catch (error) {

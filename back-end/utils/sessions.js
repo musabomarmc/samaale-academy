@@ -29,6 +29,7 @@ export const createSession = async (req, user, lifetimeMs) => {
         userAgent: req.headers["user-agent"]?.slice(0, 300),
         ip: req.ip,
         language: req.lang || undefined,
+        reauthAt: new Date(),   // the password was just typed
         expiresAt: new Date(Date.now() + lifetimeMs)
     });
 

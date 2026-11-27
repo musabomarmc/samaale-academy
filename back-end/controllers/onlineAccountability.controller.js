@@ -6,7 +6,7 @@ import transporter from "../config/email.js";
 import { performanceOf } from "./onlineTeachers.controller.js";
 import { RULES, studentRows, teacherCards } from "../utils/accountability.js";
 import { courseScope } from "../utils/onlineEnrollments.js";
-import { programOf } from "../middleware/auth.middleware.js";
+import { teachesIn } from "../middleware/auth.middleware.js";
 import { inform } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
 
@@ -79,7 +79,7 @@ export const my_accountability = async (req, res) => {
             return res.json({ success: true, data: { role: "student", rows, notes: (await visibleNotes(account._id)).map(shapeNote), rules: RULES.student } });
         }
         if (account.role === "teacher") {
-            if (programOf(account) !== "online") return res.status(403).json({ success: false, message: "This part is for online teachers" });
+            if (!teachesIn(account, "online")) return res.status(403).json({ success: false, message: "This part is for online teachers" });
             const [card] = await teacherCards([account], await performanceOf([account._id]));
             return res.json({ success: true, data: { role: "teacher", card, notes: (await visibleNotes(account._id)).map(shapeNote), rules: RULES.teacher } });
         }
@@ -106,7 +106,7 @@ const allowedSubject = async (req, id) => {
     if (!isId(id)) return null;
     const subject = await userTable.findOne({ _id: id, role: { $in: ["student", "teacher"] } }, "fullName email role teacher.program");
     if (!subject) return null;
-    if (subject.role === "teacher") return req.account.role === "admin" && programOf(subject) === "online" ? subject : null;
+    if (subject.role === "teacher") return req.account.role === "admin" && teachesIn(subject, "online") ? subject : null;
     if (req.account.role === "admin") return subject;
     const taught = await onlineCourseTable.distinct("_id", { teachers: req.account._id });
     return (await applicationTable.exists({ student: subject._id, course: { $in: taught }, status: { $in: ["approved", "completed"] } })) ? subject : null;

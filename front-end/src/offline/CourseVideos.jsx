@@ -113,7 +113,8 @@ const CourseVideos = () => {
     const [created, setCreated] = useState([]);         // courses made in Offline → Courses (drafts too)
     const [loaded, setLoaded] = useState(false);
     const setCourse = (id) => setParams({ course: id }, { replace: true });
-    const courses = created.map((c) => ({ id: c.slug, courseName: c.title, icon: iconFor(c.title), draft: c.status !== "published" }));
+    // teachers: only their own courses (created by them or they are the instructor); admins: every course
+    const courses = created.filter((c) => admin || c.mine).map((c) => ({ id: c.slug, courseName: c.title, icon: iconFor(c.title), draft: c.status !== "published" }));
     const course = params.get("course") || courses[0]?.id || "";
     const [outline, setOutline] = useState(null);       // { course, sections }
     const [outlineError, setOutlineError] = useState(null);
@@ -180,7 +181,8 @@ const CourseVideos = () => {
             {!videoAccess(user).upload && <VideoLocked className="mb-4">{t("An admin has turned off video uploads for your account. Ask an admin if you need them.")}</VideoLocked>}
             {currentOutlineError && <Notice message={{ ok: false, text: currentOutlineError }} />}
             {loaded && courses.length === 0 && (
-                <EmptyState Icon={Film} title={t("No self-paced courses yet")} text={t("Create a course in Offline → Courses first, then upload its lesson videos here.")} />
+                <EmptyState Icon={Film} title={admin ? t("No self-paced courses yet") : t("You have no self-paced courses yet")}
+                    text={admin ? t("Create a course in Offline → Courses first, then upload its lesson videos here.") : t("Create a course in Offline → Courses (or ask an admin to make you a course's instructor), then upload its lesson videos here.")} />
             )}
 
             {admin && queue.length > 0 && (

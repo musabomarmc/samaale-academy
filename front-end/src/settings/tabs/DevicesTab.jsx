@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Laptop, Smartphone, Loader2, LogOut, ShieldCheck } from "lucide-react";
+import { Laptop, Smartphone, Loader2, LogOut, ShieldCheck, ShieldOff } from "lucide-react";
 import { useApi } from "../../context/api.context.jsx";
 import { useT, rich, formatDate, tr } from "../../i18n/online.js";
 
@@ -13,6 +13,68 @@ const ago = (date) => {
     if (hours < 24) return hours === 1 ? tr("Active 1 hour ago") : tr("Active {{n}} hours ago", { n: hours });
     const days = Math.round(hours / 24);
     return days === 1 ? tr("Active 1 day ago") : tr("Active {{n}} days ago", { n: days });
+};
+
+// 2-step sign-in: after the password, a 6-digit code emailed to them. Admins always have it; others choose.
+// Changing it needs the password (the server checks it and emails the owner).
+const TwoFactorCard = () => {
+    const t = useT();
+    const { user, SetTwoFactor } = useApi();
+    const admin = user?.role === "admin";
+    const on = admin || user?.security?.twoFactor === true;
+    const [asking, setAsking] = useState(false);
+    const [password, setPassword] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState(null);
+
+    const save = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const res = await SetTwoFactor(!on, password);
+        setBusy(false);
+        setMessage({ ok: res.success, text: res.message });
+        if (res.success) { setAsking(false); setPassword(""); }
+    };
+
+    return (
+        <section className="rounded-2xl border border-gray-200 p-4 dark:border-gray-800 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex gap-3">
+                    <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${on ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>
+                        {on ? <ShieldCheck className="h-5 w-5" /> : <ShieldOff className="h-5 w-5" />}
+                    </span>
+                    <div>
+                        <h3 className="flex flex-wrap items-center gap-2 font-bold text-gray-900 dark:text-white">{t("2-step sign-in")}
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{on ? t("On") : t("Off")}</span>
+                        </h3>
+                        <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                            {admin ? t("Admin accounts always sign in with a 6-digit code emailed to them.") : t("After your password, also enter a 6-digit code we email you. Someone who learns your password still cannot sign in.")}
+                        </p>
+                    </div>
+                </div>
+                {!admin && !asking && (
+                    <button type="button" onClick={() => { setAsking(true); setMessage(null); }}
+                        className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold ${on ? "border border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}>
+                        {on ? t("Turn off") : t("Turn on")}
+                    </button>
+                )}
+            </div>
+            {asking && (
+                <form onSubmit={save} className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <label className="flex-1">
+                        <span className="sr-only">{t("Your password")}</span>
+                        <input type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("Enter your password to confirm")}
+                            className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-white" />
+                    </label>
+                    <button type="submit" disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                        {busy && <Loader2 className="h-4 w-4 animate-spin" />} {on ? t("Turn off") : t("Turn on")}
+                    </button>
+                    <button type="button" onClick={() => { setAsking(false); setPassword(""); }} className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">{t("Cancel")}</button>
+                </form>
+            )}
+            {message && <p role="status" className={`mt-3 text-sm ${message.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{t(message.text)}</p>}
+        </section>
+    );
 };
 
 // Devices signed in to this account (the limit is MAX_DEVICES on the server)
@@ -42,6 +104,7 @@ const DevicesTab = () => {
 
     return (
         <div className="space-y-6">
+            <TwoFactorCard />
             <div>
                 <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t("Signed-in devices")}</h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{rich(t("Your account can be signed in on up to <b>{{n}} devices</b> at the same time. Signing in on another device signs out the one you used longest ago.", { n: result?.limit ?? 2 }), { b: (x) => <strong>{x}</strong> })}</p>

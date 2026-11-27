@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import ProtectedRoute, { AdminArea } from "./components/ProtectedRoute.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { ConfirmHost } from "./components/ConfirmDialog.jsx";
+import { PasswordPromptHost } from "./components/PasswordPrompt.jsx";
 import RouteTitle from "./components/RouteTitle.jsx";
 import AssistantWidget from "./components/assistant/AssistantWidget.jsx";
 import MainLayout from "./components/MainLayout.jsx"
@@ -35,6 +36,7 @@ const TeacherDashboard = lazy(() => import("./offline/TeacherDashboard.jsx"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard.jsx"));
 const AdminUsers = lazy(() => import("./admin/AdminUsers.jsx"));
 const RolesPermissions = lazy(() => import("./admin/RolesPermissions.jsx"));
+const AdminSecurity = lazy(() => import("./admin/AdminSecurity.jsx"));
 const TeacherVideos = lazy(() => import("./admin/TeacherVideos.jsx"));
 const ContactPageEditor = lazy(() => import("./admin/ContactPageEditor.jsx"));
 const MyCourses = lazy(() => import("./offline/MyCourses.jsx"));
@@ -289,6 +291,7 @@ const App = () => {
                         <Route path="/admin/dashboard" element={<AdminDashboard />} />
                         <Route path="/admin/users" element={<AdminArea area="users"><AdminUsers /></AdminArea>} />
                         <Route path="/admin/roles" element={<AdminArea area="admins"><RolesPermissions /></AdminArea>} />
+                        <Route path="/admin/security" element={<AdminArea area="loginLogs"><AdminSecurity /></AdminArea>} />
                         <Route path="/admin/teacher-videos" element={<AdminArea area="teachers"><TeacherVideos /></AdminArea>} />
                         <Route path="/admin/contact-page" element={<AdminArea area="settings"><ContactPageEditor /></AdminArea>} />
                         <Route path="/admin/approvals" element={<AdminArea area="approvals"><Approvals /></AdminArea>} />
@@ -308,6 +311,7 @@ const App = () => {
         {!/^\/online\/live\/[^/]+\/room/.test(pathname) && can(user, "assistant") && <AssistantWidget />}
         {/* The site's confirmation box (components/ConfirmDialog.jsx) */}
         <ConfirmHost />
+        <PasswordPromptHost />
         </ErrorBoundary>
     )
 }

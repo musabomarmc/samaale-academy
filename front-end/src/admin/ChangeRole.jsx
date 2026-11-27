@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { GraduationCap, Loader2, MonitorPlay, PlayCircle, ShieldCheck, UserCog } from "lucide-react";
+import { GraduationCap, Layers, Loader2, MonitorPlay, PlayCircle, ShieldCheck, UserCog } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Modal, modalActions, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
-import { displayName } from "../utils/roles.js";
+import { displayName, teacherProgram } from "../utils/roles.js";
 import { useT } from "../i18n/online.js";
 
 // Each choice: the role, and for teachers which side they teach
@@ -11,10 +11,13 @@ const CHOICES = [
     { key: "student", role: "student", Icon: GraduationCap, title: "Student", text: "Takes courses and online classes.", tone: "text-blue-600 bg-blue-50 dark:bg-blue-950/50" },
     { key: "teacher-online", role: "teacher", program: "online", Icon: MonitorPlay, title: "Online teacher", text: "Teaches live online courses: lessons, attendance and students.", tone: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50" },
     { key: "teacher-offline", role: "teacher", program: "offline", Icon: PlayCircle, title: "Offline teacher", text: "Creates self-paced courses and uploads their videos.", tone: "text-violet-600 bg-violet-50 dark:bg-violet-950/50" },
+    { key: "teacher-both", role: "teacher", program: "both", Icon: Layers, title: "Online & offline teacher", text: "Does both: live online courses and self-paced courses. Paid only for the online teaching.", tone: "text-teal-600 bg-teal-50 dark:bg-teal-950/50" },
     { key: "admin", role: "admin", Icon: ShieldCheck, title: "Admin", text: "Runs the academy. Signs in with a code emailed to them.", tone: "text-rose-600 bg-rose-50 dark:bg-rose-950/50", superOnly: true }
 ];
 const LEVELS = [["standard", "Standard", "Approvals, users, courses and students"], ["elevated", "Elevated", "Also teachers, payments and settings"], ["super_admin", "Super Admin", "Everything, including other admins"]];
-const choiceOf = (u) => (u.role === "teacher" ? `teacher-${u.teacher?.program === "offline" ? "offline" : "online"}` : u.role);
+const choiceOf = (u) => (u.role === "teacher" ? `teacher-${teacherProgram(u)}` : u.role);
+// Does this choice teach online courses (and so keep the online courses they teach)?
+const online = (key) => key === "teacher-online" || key === "teacher-both";
 
 // Admins: change a user's role (making or changing an admin is for super admins)
 const ChangeRole = ({ user, isSuperAdmin, onClose, onChanged }) => {
@@ -91,8 +94,9 @@ const ChangeRole = ({ user, isSuperAdmin, onClose, onChanged }) => {
                 {!unchanged && (
                     <ul className="space-y-1.5 rounded-2xl bg-amber-50 p-3.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                         {!(pick === "admin" && current === "admin") && <li>• {t("They are signed out on every device and sign in again with the new role. They are told by email and notification.")}</li>}
-                        {current === "teacher-online" && pick !== "teacher-online" && <li>• {t("They are removed from the online courses and teams they teach.")}</li>}
-                        {pick.startsWith("teacher") && current !== "teacher-online" && current !== "teacher-offline" && <li>• {t("They get an employee ID. Assign their courses on the Teachers page.")}</li>}
+                        {online(current) && !online(pick) && <li>• {t("They are removed from the online courses and teams they teach.")}</li>}
+                        {pick.startsWith("teacher") && !current.startsWith("teacher") && <li>• {t("They get an employee ID. Assign their courses on the Teachers page.")}</li>}
+                        {pick === "teacher-both" && <li>• {t("They keep everything from both sides. Only their online teaching is paid through the system.")}</li>}
                         <li>• {t("Their courses, progress, payments and certificates are kept.")}</li>
                     </ul>
                 )}

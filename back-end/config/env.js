@@ -22,6 +22,7 @@ export const checkEnvironment = () => {
         if (process.env.FORCE_HTTPS !== "true") warnings.push("FORCE_HTTPS is not \"true\" — visitors who type http:// stay on an unencrypted connection (set TRUST_PROXY first, then FORCE_HTTPS=true)");
     }
     if (!has("EMAIL") || !(has("EMAIL_PASSWORD") || (has("SMTP_HOST") && has("SMTP_PASS")))) (PRODUCTION() ? errors : warnings).push("EMAIL / EMAIL_PASSWORD (or SMTP_HOST + SMTP_USER + SMTP_PASS) are missing — sign-up codes, password reset links and notices cannot be emailed");
+    if (PRODUCTION() && !has("BACKUP_ENCRYPTION_KEY")) warnings.push("BACKUP_ENCRYPTION_KEY is empty — database backups (npm run backup) are saved unencrypted. Set a long passphrase and keep a copy off the server");
     if (PRODUCTION() && !has("TRUST_PROXY")) warnings.push("TRUST_PROXY is empty — if a proxy (Render, Railway, nginx, Cloudflare) sits in front of the server, set it to 1, otherwise every visitor shares one address in the request limits");
     if (PRODUCTION() && !has("LIVE_ANNOUNCED_IP")) warnings.push("LIVE_ANNOUNCED_IP is missing — the server's public IP address, needed for the live classes inside the website (open UDP/TCP ports 40000-40499)");
     if (has("LIVE_TURN_URLS") && !has("LIVE_TURN_SECRET") && !(has("LIVE_TURN_USERNAME") && has("LIVE_TURN_CREDENTIAL"))) warnings.push("LIVE_TURN_URLS is set without LIVE_TURN_SECRET (or LIVE_TURN_USERNAME + LIVE_TURN_CREDENTIAL) — the TURN relay will refuse learners. Check it with: npm run turn:check");

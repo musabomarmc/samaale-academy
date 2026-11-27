@@ -124,6 +124,12 @@ export const ApiProvider = ({ children }) => {
         if (res.success && res.data) replaceUser(res.data);
         return res;
     };
+    // Teachers: show or hide their photo and details on the public website
+    const SetPublicProfile = async (visible) => {
+        const res = await request("/api/auth/public-profile", { method: "PATCH", body: { visible } });
+        if (res.success && res.data) replaceUser(res.data);
+        return res;
+    };
 
     // Admin approvals: /api/admin/...
     const AdminRequest = (path, options) => request(`/api/admin${path}`, options);
@@ -246,6 +252,7 @@ export const ApiProvider = ({ children }) => {
         RemoveSession,
         RemoveOtherSessions,
         SetTwoFactor,
+        SetPublicProfile,
         AdminRequest,
         OnlineRequest,
         CourseVideosRequest,

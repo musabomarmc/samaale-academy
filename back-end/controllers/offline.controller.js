@@ -127,10 +127,12 @@ const withInstructor = async (values, req) => {
 // The instructor as learners see them (photo, title, short bio). Only a real account that can teach right now counts:
 // an active teacher or admin. A course whose instructor was deleted, suspended or is no longer a teacher shows the
 // academy itself instead, never a name typed in by hand or someone who is not a teacher.
-const INSTRUCTOR_FIELDS = "fullName avatar role status teacher.specialization teacher.academicTitle teacher.bio";
+const INSTRUCTOR_FIELDS = "fullName avatar role status privacy teacher.specialization teacher.academicTitle teacher.bio";
 export const ACADEMY_INSTRUCTOR = "Samaale Academy";
 const realInstructor = (u) => Boolean(u?._id && u.status === "active" && ["teacher", "admin"].includes(u.role));
-const shapeInstructor = (u) => (realInstructor(u) ? {
+// An instructor who hid their public profile is shown as the academy, without a photo or details
+const shownInstructor = (u) => realInstructor(u) && u.privacy?.publicProfile !== false;
+const shapeInstructor = (u) => (shownInstructor(u) ? {
     _id: u._id, name: u.fullName, avatar: u.avatar || null,
     title: u.teacher?.academicTitle || u.teacher?.specialization || "", bio: u.teacher?.bio || ""
 } : null);
@@ -138,7 +140,7 @@ const shapeInstructor = (u) => (realInstructor(u) ? {
 // What learners see of a published course (content: with the lessons and their notes)
 const shapePublic = (c, { content = false } = {}) => ({
     id: c.slug, title: c.title, summary: c.summary, description: c.description, category: c.category, level: c.level, color: c.color,
-    instructor: realInstructor(c.instructorId) ? c.instructorId.fullName : ACADEMY_INSTRUCTOR, instructorProfile: shapeInstructor(c.instructorId), coverImage: imageUrl(c.coverImage), price: c.price, lessons: lessonCount(c), minutes: minutesOf(c),
+    instructor: shownInstructor(c.instructorId) ? c.instructorId.fullName : ACADEMY_INSTRUCTOR, instructorProfile: shapeInstructor(c.instructorId), coverImage: imageUrl(c.coverImage), price: c.price, lessons: lessonCount(c), minutes: minutesOf(c),
     ...(content && { sections: c.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationMinutes: l.durationMinutes, notes: l.notes, video: l.video?.id ? l.video : null, resources: shapeResources(l.resources) })) })) })
 });
 

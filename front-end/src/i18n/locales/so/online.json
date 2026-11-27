@@ -5009,5 +5009,14 @@
     "Only a super admin can sign out an admin": "Kaliya maamule sare ayaa maamule ka saari kara",
     "Use Settings → Security to sign out your own devices": "Isticmaal Dejinta → Amniga si aad uga baxdo qalabkaaga",
     "New sign-in to your account": "Galitaan cusub oo akoonkaaga ah",
-    "You were signed out on every device": "Qalab kasta waa lagaa saaray"
+    "You were signed out on every device": "Qalab kasta waa lagaa saaray",
+    "Public profile": "Bogga dadweynaha",
+    "Shown": "Waa la muujiyay",
+    "Hide my profile": "Qari bogga",
+    "Show my profile": "Muuji bogga",
+    "Your photo, name and teaching details are shown on the public website: the instructors page, the home page and your course pages.": "Sawirkaaga, magacaaga iyo faahfaahinta waxbaristaada waxaa lagu muujiyaa website-ka dadweynaha: bogga macallimiinta, bogga hore iyo bogagga koorsooyinkaaga.",
+    "Your photo and details are hidden from the public website. Your courses show Samaale Academy as the teacher. Your own students still see who teaches them.": "Sawirkaaga iyo faahfaahintaada waa laga qariyay website-ka dadweynaha. Koorsooyinkaagu waxay muujinayaan Samaale Academy oo macallin ah. Ardaydaada weli way arkayaan cidda wax barta.",
+    "Your profile is shown on the public website": "Boggaaga waxaa lagu muujiyay website-ka dadweynaha",
+    "Your photo and details are now hidden from the public website": "Sawirkaaga iyo faahfaahintaada hadda waa laga qariyay website-ka dadweynaha",
+    "Only teachers have a public profile": "Macallimiinta oo keliya ayaa leh bog dadweyne"
 }

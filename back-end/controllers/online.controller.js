@@ -60,6 +60,7 @@ const applicationCounts = async (courseIds) => {
     return counts;
 };
 
+const shownTeacher = (t) => t?.privacy?.publicProfile !== false;
 const publicCourse = (course, counts) => {
     const approved = counts?.approved || 0;
     return {
@@ -69,7 +70,8 @@ const publicCourse = (course, counts) => {
         category: course.category, level: course.level, price: course.price, durationWeeks: course.durationWeeks, durationMonths: course.durationMonths,
         availability: course.availability, schedule: course.schedule, requirements: course.requirements,
         documentsRequired: course.documentsRequired, documentsNote: course.documentsNote, roadmap: course.roadmap,
-        teachers: course.teachers, capacity: course.capacity,
+        // teachers who hid their public profile are left out (Settings → Account → Public profile)
+        teachers: (course.teachers || []).filter(shownTeacher).map(({ privacy, ...t }) => t), capacity: course.capacity,
         seatsLeft: course.capacity ? Math.max(0, course.capacity - approved) : null
     };
 };
@@ -200,9 +202,9 @@ export const list_courses = async (req, res) => {
     ];
     if (req.query.q) filter.title = { $regex: req.query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 60), $options: "i" };
     try {
-        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate({ path: "teachers", select: TEACHER_FIELDS, match: ACTIVE_TEACHER }).lean();
+        const courses = await onlineCourseTable.find(filter).sort({ availability: 1, "schedule.startDate": 1 }).populate({ path: "teachers", select: `${TEACHER_FIELDS} privacy`, match: ACTIVE_TEACHER }).lean();
         const counts = await applicationCounts(courses.map((c) => c._id));
-        const teachers = await userTable.find({ _id: { $in: [...new Set(courses.flatMap((c) => c.teachers.map((t) => String(t._id))))] } }, "fullName").lean();
+        const teachers = await userTable.find({ _id: { $in: [...new Set(courses.flatMap((c) => c.teachers.filter(shownTeacher).map((t) => String(t._id))))] } }, "fullName").lean();
         return res.json({ success: true, data: courses.map((c) => publicCourse(c, counts[c._id])), teachers, categories: ONLINE_CATEGORIES, levels: ONLINE_LEVELS });
     } catch (error) {
         return serverError(res, error);
@@ -233,7 +235,7 @@ export const public_catalog = async (req, res) => {
 export const get_course = async (req, res) => {
     try {
         const course = await onlineCourseTable.findOneAndUpdate({ slug: req.params.slug, ...VISIBLE }, { $inc: { views: 1 } }, { returnDocument: "after" })
-            .populate({ path: "teachers", select: `${TEACHER_FIELDS} teacher.bio`, match: ACTIVE_TEACHER }).lean();
+            .populate({ path: "teachers", select: `${TEACHER_FIELDS} teacher.bio privacy`, match: ACTIVE_TEACHER }).lean();
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
         const counts = await applicationCounts([course._id]);
         return res.json({ success: true, data: publicCourse(course, counts[course._id]) });

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import {
     sign_up, sign_in, sign_out, update_account, delete_account, forgot_password, check_reset_token, reset_password,
     auth_config, send_signup_otp, verify_signup_otp, verify_invite, send_login_otp, verify_two_factor, resend_two_factor,
-    me, change_password, update_avatar, list_sessions, remove_session, remove_other_sessions, confirm_password, set_two_factor
+    me, change_password, update_avatar, list_sessions, remove_session, remove_other_sessions, confirm_password, set_two_factor, set_public_profile
 } from "../controllers/auth.controller.js"
 import { verifyToken, isAccountOwner } from "../middleware/auth.middleware.js";
 import { signupUpload } from "../config/upload.js";
@@ -56,6 +56,7 @@ router.patch("/password", verifyToken, rateLimit("change-password", { max: 10, w
 // "Confirm it's you" before a risky action, and the optional emailed sign-in code (both check the password)
 router.post("/confirm-password", verifyToken, rateLimit("confirm-password", { max: 10, windowMinutes: 15, key: byAddress }), confirm_password)
 router.patch("/two-factor", verifyToken, rateLimit("two-factor-change", { max: 10, windowMinutes: 15, key: byAddress }), set_two_factor)
+router.patch("/public-profile", verifyToken, rateLimit("public-profile", { max: 20, windowMinutes: 15, key: byAddress }), set_public_profile)
 router.post("/avatar", verifyToken, signupUpload, update_avatar)
 router.delete("/delete_account/:id", verifyToken, isAccountOwner, rateLimit("delete-account", { max: 10, windowMinutes: 15, key: byAddress }), audited("auth.account_delete"), delete_account)
 

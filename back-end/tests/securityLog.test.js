@@ -9,6 +9,14 @@ let app, superAdmin, superCookie, standardCookie, student, studentCookie;
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1";
 
 const events = async (query = "") => (await app.call("GET", `/api/admin/security/events${query}`, { cookie: superCookie })).data.data;
+// Log entries are written in the background (the response does not wait for them): look again for up to 3 seconds
+const logged = async (query, found) => {
+    for (let i = 0; i < 30; i++) {
+        if ((await events(query)).some(found)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+};
 // every device of this account looks like it signed in an hour ago (the password is no longer "recent")
 const ageSessions = (userId) => app.db.collection("sessions").updateMany({ user: userId }, { $set: { reauthAt: new Date(Date.now() - 60 * 60 * 1000), createdAt: new Date(Date.now() - 60 * 60 * 1000) } });
 const knownCode = (email) => app.db.collection("otps").updateOne({ email, purpose: "two_factor" }, { $set: { codeHash: crypto.createHash("sha256").update("123456").digest("hex"), attempts: 0 } });
@@ -28,10 +36,11 @@ test("sign-ins of every role are logged, failures and lockouts too; only super a
     for (let i = 0; i < 10; i++) await app.call("POST", "/api/auth/sign_in", { body: { identifier: victim.email, password: "WrongPass123" } });
     assert.equal((await app.call("POST", "/api/auth/sign_in", { body: { identifier: victim.email, password: PASSWORD } })).status, 429, "locked");
 
-    const log = await events(`?q=${encodeURIComponent(victim.email)}`);
-    assert.ok(log.some((e) => e.type === "auth.sign_in" && e.result === "failure" && e.details?.reason === "bad_password"));
-    assert.ok(log.some((e) => e.type === "auth.locked"));
-    assert.ok((await events("?kind=auth&result=success")).some((e) => e.type === "auth.sign_in" && e.target?._id === String(student._id)));
+    const query = `?q=${encodeURIComponent(victim.email)}`;
+    assert.ok(await logged(query, (e) => e.type === "auth.sign_in" && e.result === "failure" && e.details?.reason === "bad_password"));
+    assert.ok(await logged(query, (e) => e.type === "auth.locked"));
+    const log = await events(query);
+    assert.ok(await logged("?kind=auth&result=success", (e) => e.type === "auth.sign_in" && e.target?._id === String(student._id)));
     // no passwords in the log
     assert.ok(!JSON.stringify(log).includes("WrongPass123"));
 
@@ -48,7 +57,7 @@ test("sign-ins of every role are logged, failures and lockouts too; only super a
 
 test("refused requests are logged as denied access", async () => {
     assert.equal((await app.call("GET", "/api/admin/users", { cookie: studentCookie })).status, 403);
-    assert.ok((await events("?kind=access")).some((e) => e.type === "access.denied" && e.path === "/api/admin/users"));
+    assert.ok(await logged("?kind=access", (e) => e.type === "access.denied" && e.path === "/api/admin/users"));
 });
 
 test("risky admin actions need the password again after a while, and are logged with their result", async () => {
@@ -67,14 +76,15 @@ test("risky admin actions need the password again after a while, and are logged 
     assert.equal(done.status, 200, JSON.stringify(done.data));
     assert.equal((await app.call("GET", "/api/online/applications/export.csv", { cookie: superCookie })).status, 200);
 
+    assert.ok(await logged("?kind=admin", (e) => e.type === "admin.user_role" && e.target?._id === String(target._id)));
     const log = await events("?kind=admin");
     const change = log.find((e) => e.type === "admin.user_role" && e.target?._id === String(target._id));
     assert.ok(change, "the role change is logged");
     assert.equal(change.result, "success");
     assert.equal(change.details.role, "teacher");
     assert.equal(change.actor._id, String(superAdmin._id));
-    assert.ok((await events("?kind=auth.reauth")).some((e) => e.result === "failure"), "the wrong password is logged");
-    assert.ok((await events("?kind=export.applications")).length >= 1, "the export is logged");
+    assert.ok(await logged("?kind=auth.reauth", (e) => e.result === "failure"), "the wrong password is logged");
+    assert.ok(await logged("?kind=export.applications", () => true), "the export is logged");
 });
 
 test("a sign-in from a new device tells the owner", async () => {
@@ -82,7 +92,7 @@ test("a sign-in from a new device tells the owner", async () => {
     await app.signIn(owner.email);   // the first device: nothing to report
     const res = await app.call("POST", "/api/auth/sign_in", { body: { identifier: owner.email, password: PASSWORD }, headers: { "User-Agent": PHONE } });
     assert.equal(res.status, 200);
-    assert.ok((await events(`?kind=auth.new_device&user=${owner._id}`)).some((e) => e.device === "Safari on iPhone"));
+    assert.ok(await logged(`?kind=auth.new_device&user=${owner._id}`, (e) => e.device === "Safari on iPhone"));
     const notes = await app.db.collection("notifications").find({ user: owner._id }).toArray();
     assert.ok(notes.some((n) => n.title === "New sign-in to your account"));
 });

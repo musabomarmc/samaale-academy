@@ -84,6 +84,11 @@ const userSchema = new mongoose.Schema(
         security: {
             twoFactor: { type: Boolean, default: false }
         },
+        // Teachers (and admins who teach): publicProfile false = their photo and details are kept off the public website
+        // (the instructors list, course pages). Their own students still see who teaches them.
+        privacy: {
+            publicProfile: { type: Boolean, default: true }
+        },
         city: String,
         country: String,
 

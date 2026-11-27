@@ -1134,3 +1134,24 @@ export const set_two_factor = async (req, res) => {
         return serverError(res, error);
     }
 };
+
+// PATCH /api/auth/public-profile  { visible: boolean } — teachers (and admins) choose whether their photo and details
+// are shown on the public website: the instructors page, the home page and the course pages
+export const set_public_profile = async (req, res) => {
+    if (typeof req.body.visible !== "boolean") return res.status(400).json({ success: false, message: "Choose show or hide" });
+    try {
+        const user = await userTable.findById(req.user.id);
+        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+        if (!["teacher", "admin"].includes(user.role)) return res.status(400).json({ success: false, message: "Only teachers have a public profile" });
+        user.privacy = { ...(user.privacy?.toObject?.() || user.privacy || {}), publicProfile: req.body.visible };
+        await user.save();
+        audit(req, "account.public_profile", { actor: user, target: user, details: { visible: req.body.visible } });
+        return res.json({
+            success: true,
+            message: req.body.visible ? "Your profile is shown on the public website" : "Your photo and details are now hidden from the public website",
+            data: publicUser(user)
+        });
+    } catch (error) {
+        return serverError(res, error);
+    }
+};

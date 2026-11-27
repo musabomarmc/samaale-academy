@@ -11,7 +11,8 @@ export const DAY = 24 * 60 * 60 * 1000;
 export const somaliDay = (date = new Date()) => new Date(new Date(date).getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // The courses a staff member works with: admins see every course, teachers only theirs
-export const courseScope = (account) => (account.role === "admin" ? {} : { teachers: account._id });
+// (a course an admin deleted while it had payments is kept only for those records: it is never listed)
+export const courseScope = (account) => (account.role === "admin" ? { "deleted.at": null } : { teachers: account._id, "deleted.at": null });
 
 /**
  * Which groups an enrollment belongs to (a running student can be both "ongoing" and "active"):

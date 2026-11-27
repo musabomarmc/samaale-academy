@@ -52,7 +52,7 @@ export const forum_courses = async (req, res) => {
     try {
         const account = req.account;
         let courses;
-        if (account.role === "admin") courses = await onlineCourseTable.find({}, "title teachers").sort({ title: 1 }).lean();
+        if (account.role === "admin") courses = await onlineCourseTable.find({ "deleted.at": null }, "title teachers").sort({ title: 1 }).lean();
         else if (account.role === "teacher") courses = await onlineCourseTable.find({ teachers: account._id }, "title teachers").sort({ title: 1 }).lean();
         else {
             const enrolled = await applicationTable.find({ student: account._id, status: { $in: ["approved", "completed"] } }, "course fee").lean();

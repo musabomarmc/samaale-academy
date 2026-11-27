@@ -8,6 +8,7 @@ import { APPROVAL, AVAILABILITY, Badge, CATEGORY_TONES, FormField, ScheduleLine,
 import { useT, quiet } from "../i18n/online.js";
 import { CourseCover } from "./components/OnlineCourseCard.jsx";
 import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import { deleteCourse } from "../components/deleteCourse.js";
 import { Modal, modalActions, secondaryButton } from "./teachingKit.jsx";
 
 // Where a course stands: published (students see it), draft (hidden, still being prepared) or cancelled
@@ -126,7 +127,7 @@ const ManageCourses = () => {
             message: `${count ? t("Its {{n}} application(s), lessons and attendance are deleted too.", { n: count }) : t("Its lessons and attendance are deleted too.")} ${t("This cannot be undone.")}${!course.cancelled?.at ? ` ${t("To keep its history, cancel the course instead.")}` : ""}`,
             confirmLabel: t("Delete course"), tone: "danger"
         });
-        if (ok) act(OnlineRequest(`/manage/courses/${course._id}`, { method: "DELETE" }));
+        if (ok) act(deleteCourse(OnlineRequest, `/manage/courses/${course._id}`, "online"));
     };
 
     const waiting = (courses || []).filter((c) => c.approval?.status === "pending").length;

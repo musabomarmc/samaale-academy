@@ -121,7 +121,8 @@ const AdminCourseForm = ({ id, initial, onSaved, unapproved }) => {
     const field = (key) => ({ value: form[key] ?? "", onChange: (e) => set(key, e.target.value) });
     const setSchedule = (key, value) => setForm((f) => ({ ...f, schedule: { ...f.schedule, [key]: value } }));
     const toggleDay = (day) => setSchedule("days", form.schedule.days.includes(day) ? form.schedule.days.filter((d) => d !== day) : DAYS.filter((d) => [...form.schedule.days, day].includes(d)));
-    const toggleTeacher = (teacherId) => set("teachers", form.teachers.includes(teacherId) ? form.teachers.filter((x) => x !== teacherId) : [...form.teachers, teacherId]);
+    // One teacher per course: choosing a teacher replaces the current one; choosing them again clears it
+    const toggleTeacher = (teacherId) => set("teachers", form.teachers.length === 1 && form.teachers[0] === teacherId ? [] : [teacherId]);
     const setStep = (i, key, value) => set("roadmap", form.roadmap.map((s, n) => (n === i ? { ...s, [key]: value } : s)));
     const moveStep = (i, step) => {
         const list = [...form.roadmap];
@@ -256,22 +257,27 @@ const AdminCourseForm = ({ id, initial, onSaved, unapproved }) => {
                     {badTime && <p className="mt-2 text-xs font-medium text-red-600">{t("The class must end after it starts")}</p>}
                 </Section>
 
-                {/* 4 · Teachers */}
-                <Section n="4" Icon={Users} title={t("Teachers")} text={t("Who teaches this course. You can also assign courses on a teacher's page.")}
-                    aside={form.teachers.length > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">{t("{{count}} selected", { count: form.teachers.length })}</span>}>
+                {/* 4 · Teacher (one per course) */}
+                <Section n="4" Icon={Users} title={t("Teacher")} text={t("One teacher teaches this course. To change the teacher, choose another one: both teachers are told when you save.")}
+                    aside={form.teachers.length === 1 && <span className="max-w-[12rem] truncate rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">{teachers.find((x) => x._id === form.teachers[0])?.fullName || t("1 selected")}</span>}>
                     {!teachers.length ? <p className="text-sm text-gray-500 dark:text-gray-400">{t("No teachers yet. Add them under Online → Teachers.")}</p> : (
                         <>
+                            {form.teachers.length > 1 && (
+                                <p role="alert" className="mb-3 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                                    {t("This course has {{n}} teachers. A course now has one teacher: choose the one who keeps it.", { n: form.teachers.length })}
+                                </p>
+                            )}
                             {teachers.length > 6 && (
                                 <span className="relative mb-3 block">
                                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                                     <input type="search" value={teacherQuery} onChange={(e) => setTeacherQuery(e.target.value)} placeholder={t("Search teachers")} className={`${inputClass} pl-10`} />
                                 </span>
                             )}
-                            <div className="grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                            <div role="radiogroup" aria-label={t("Teacher")} className="grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                                 {shownTeachers.map((teacher) => {
                                     const on = form.teachers.includes(teacher._id);
                                     return (
-                                        <button key={teacher._id} type="button" aria-pressed={on} onClick={() => toggleTeacher(teacher._id)}
+                                        <button key={teacher._id} type="button" role="radio" aria-checked={on} onClick={() => toggleTeacher(teacher._id)}
                                             className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${on
                                                 ? "border-blue-500 bg-blue-50 shadow-sm shadow-blue-500/10 dark:border-blue-600 dark:bg-blue-950/40"
                                                 : "border-gray-200 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800/60"}`}>
@@ -280,7 +286,7 @@ const AdminCourseForm = ({ id, initial, onSaved, unapproved }) => {
                                                 <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">{teacher.fullName}</span>
                                                 <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{teacher.teacher?.specialization || teacher.email}</span>
                                             </span>
-                                            <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 ${on ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 dark:border-gray-600"}`}>
+                                            <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 dark:border-gray-600"}`}>
                                                 {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                                             </span>
                                         </button>

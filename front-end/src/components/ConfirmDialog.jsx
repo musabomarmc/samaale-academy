@@ -6,6 +6,7 @@ import { tr } from "../i18n/online.js";
 // The site's own confirmation box, instead of the browser's plain confirm():
 //   if (!(await confirmDialog("Delete this note?"))) return;
 //   await confirmDialog({ title, message, confirmLabel, cancelLabel, tone: "danger" | "primary", Icon })
+//   points: ["…", "…"] adds a list under the message; typeToConfirm: "Course name" keeps the button off until it is typed
 // Resolves true (confirmed) or false (cancelled, Escape or a click outside). <ConfirmHost /> is mounted once in App.
 
 let show = null;
@@ -25,7 +26,9 @@ export const ConfirmHost = () => {
     // a request made before the host was mounted opens straight away
     const [current, setCurrent] = useState(() => queue.shift() || null);
     const confirmButton = useRef(null);
+    const typeInput = useRef(null);
     const lastFocus = useRef(null);
+    const [typed, setTyped] = useState("");
 
     useEffect(() => {
         show = (request) => setCurrent((open) => {
@@ -37,6 +40,7 @@ export const ConfirmHost = () => {
 
     const close = (answer) => {
         current?.resolve(answer);
+        setTyped("");
         setCurrent(queue.shift() || null);
         lastFocus.current?.focus?.();
     };
@@ -44,7 +48,7 @@ export const ConfirmHost = () => {
     useEffect(() => {
         if (!current) return undefined;
         lastFocus.current = document.activeElement;
-        confirmButton.current?.focus();
+        (typeInput.current || confirmButton.current)?.focus();
         const onKey = (e) => {
             if (e.key === "Escape") { e.preventDefault(); close(false); }
         };
@@ -56,6 +60,8 @@ export const ConfirmHost = () => {
     if (!current) return null;
     const danger = current.tone ? current.tone === "danger" : DANGER.test(`${current.confirmLabel || ""} ${current.title || ""}`);
     const Icon = current.Icon || (danger ? (/delete|remove|tirtir/i.test(current.title || "") ? Trash2 : AlertTriangle) : HelpCircle);
+    const mustType = typeof current.typeToConfirm === "string" && current.typeToConfirm.trim() !== "";
+    const typedOk = !mustType || typed.trim().toLowerCase() === current.typeToConfirm.trim().toLowerCase();
 
     return (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center"
@@ -72,6 +78,19 @@ export const ConfirmHost = () => {
                     <div className="min-w-0 flex-1 pt-0.5">
                         <h2 id="confirm-title" className="text-lg font-bold leading-snug text-gray-900 dark:text-white">{current.title}</h2>
                         {current.message && <p id="confirm-message" className="mt-1.5 text-sm leading-relaxed text-gray-600 dark:text-gray-400">{current.message}</p>}
+                        {Array.isArray(current.points) && current.points.length > 0 && (
+                            <ul className="mt-3 space-y-1.5 rounded-2xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                                {current.points.map((p) => <li key={p}>• {p}</li>)}
+                            </ul>
+                        )}
+                        {mustType && (
+                            <label className="mt-4 block">
+                                <span className="mb-1.5 block text-sm font-semibold text-gray-700 dark:text-gray-300">{tr("Type {{text}} to confirm", { text: `"${current.typeToConfirm}"` })}</span>
+                                <input ref={typeInput} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false}
+                                    onKeyDown={(e) => { if (e.key === "Enter" && typedOk) { e.preventDefault(); close(true); } }}
+                                    className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-red-500 dark:border-gray-700 dark:bg-gray-950 dark:text-white" />
+                            </label>
+                        )}
                     </div>
                 </div>
                 <div className="flex flex-col-reverse gap-2 border-t border-gray-100 bg-gray-50/80 px-6 py-4 dark:border-gray-800 dark:bg-gray-950/50 sm:flex-row sm:justify-end">
@@ -79,8 +98,8 @@ export const ConfirmHost = () => {
                         className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 active:scale-[0.98] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
                         {current.cancelLabel || tr("Cancel")}
                     </button>
-                    <button ref={confirmButton} type="button" onClick={() => close(true)}
-                        className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition active:scale-[0.98] focus:outline-none focus-visible:ring-4 ${danger
+                    <button ref={confirmButton} type="button" disabled={!typedOk} onClick={() => close(true)}
+                        className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-4 ${danger
                             ? "bg-red-600 shadow-red-600/25 hover:bg-red-700 focus-visible:ring-red-500/30"
                             : "bg-blue-600 shadow-blue-600/25 hover:bg-blue-700 focus-visible:ring-blue-500/30"}`}>
                         {current.confirmLabel || (danger ? tr("Yes, continue") : tr("Confirm"))}

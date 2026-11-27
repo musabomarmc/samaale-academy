@@ -7,6 +7,7 @@ import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge } from "../online/onlineKit.jsx";
 import { Notice, PageHeading, primaryButton, secondaryButton } from "../online/teachingKit.jsx";
 import { confirmDialog } from "../components/ConfirmDialog.jsx";
+import { deleteCourse } from "../components/deleteCourse.js";
 import CourseLearners from "./CourseLearners.jsx";
 import { formatMinutes, loadCustomCourses } from "./courses.js";
 import { iconFor } from "../components/techIcons.js";
@@ -83,7 +84,7 @@ const OfflineCourses = () => {
             message: `${t("Its sections, lessons and notes are deleted. This cannot be undone.")}${c.status === "published" ? ` ${t("To keep it, unpublish it instead.")}` : ""}`,
             confirmLabel: t("Delete course"), tone: "danger"
         }))) return;
-        run(`delete-${c._id}`, () => OfflineRequest(`/manage/courses/${c._id}`, { method: "DELETE" }));
+        run(`delete-${c._id}`, () => deleteCourse(OfflineRequest, `/manage/courses/${c._id}`, "offline"));
     };
     const spin = (name, Icon) => (busy === name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />);
 

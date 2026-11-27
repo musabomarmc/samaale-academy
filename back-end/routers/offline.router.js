@@ -50,7 +50,7 @@ router.get("/manage/courses/:id/learners", adminsFor("courses"), course_learners
 router.get("/manage/courses/:id", staff, manage_course);
 router.put("/manage/courses/:id", staff, allow("teacherOffline.createCourses"), update_course);
 router.post("/manage/courses/:id/submit", staff, allow("teacherOffline.createCourses"), submit_course);
-router.delete("/manage/courses/:id", staff, audited("course.offline_delete", undefined, { userTarget: false }), delete_course);
+router.delete("/manage/courses/:id", staff, requireRecentAuth, audited("course.offline_delete", (req) => ({ confirmedLearners: req.body?.confirmLearners === true }), { userTarget: false }), delete_course);
 
 // Admins
 router.get("/teachers", adminsFor("teachers"), list_offline_teachers);

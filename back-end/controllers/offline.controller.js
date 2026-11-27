@@ -18,6 +18,8 @@ import { signedInAccount } from "../middleware/auth.middleware.js";
 import { lessonCount, loadSelfPacedCourses, ownsCourse } from "../utils/selfPacedCourses.js";
 import { inform, informAdmins } from "../utils/notify.js";
 import { serverError } from "../utils/http.js";
+import transporter from "../config/email.js";
+import { GONE_MESSAGE } from "./online.controller.js";
 import { parseVideoLink, VIDEO_LINK_HELP } from "../utils/videoLink.js";
 import { videoAccessOf, newCourseLinks, NO_LINK } from "../utils/videoAccess.js";
 
@@ -43,7 +45,8 @@ const slugFor = async (title) => {
     const base = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "course";
     for (let n = 1; n < 200; n++) {
         const slug = n === 1 ? base : `${base}-${n}`;
-        if (!RESERVED.has(slug) && slug.length >= 2 && !(await offlineCourseTable.exists({ slug }))) return slug;
+        // never the address of a deleted course that learners bought or started: they would get the new course for free
+        if (!RESERVED.has(slug) && slug.length >= 2 && !(await offlineCourseTable.exists({ slug })) && !(await coursePurchaseTable.exists({ course: slug })) && !(await progressTable.exists({ course: slug }))) return slug;
     }
     return `${base}-${crypto.randomBytes(3).toString("hex")}`;
 };
@@ -447,16 +450,34 @@ export const delete_course = async (req, res) => {
         if (!course) return res.status(404).json({ success: false, message: "Course not found" });
         const own = String(course.createdBy) === String(req.account._id) && course.status !== "published" && !course.publishedAt;
         if (req.account.role !== "admin" && !own) return res.status(403).json({ success: false, message: "Only an admin can delete this course" });
-        const [bought, started] = await Promise.all([
-            coursePurchaseTable.exists({ course: course.slug, status: { $in: ["active", "pending"] } }),
-            progressTable.exists({ course: course.slug })
+        // learners: those who bought it (or are waiting for their payment to be confirmed) and those who started it
+        const [buyers, starters] = await Promise.all([
+            coursePurchaseTable.distinct("user", { course: course.slug, status: { $in: ["active", "pending"] } }),
+            progressTable.distinct("user", { course: course.slug })
         ]);
-        if (bought || started) return res.status(409).json({ success: false, message: "Learners have started or bought this course. Hide it from the catalog instead of deleting it." });
+        const learners = [...new Set([...buyers, ...starters].map(String))];
+        if (learners.length) {
+            if (req.account.role !== "admin") return res.status(403).json({ success: false, message: "Only an admin can delete a course that has learners" });
+            const sameTitle = typeof req.body?.confirmTitle === "string" && req.body.confirmTitle.trim().toLowerCase() === course.title.trim().toLowerCase();
+            if (req.body?.confirmLearners !== true || !sameTitle) {
+                return res.status(409).json({
+                    success: false, code: "HAS_LEARNERS", data: { learners: learners.length, paid: buyers.length, title: course.title },
+                    message: `${learners.length} learner(s) are in "${course.title}". Confirm, and type the course name, to delete it anyway.`
+                });
+            }
+            inform(learners, { type: "course", title: `"${course.title}" is no longer available`, body: GONE_MESSAGE, link: "/contact" });
+            const people = await userTable.find({ _id: { $in: learners } }, "email fullName").lean();
+            for (const p of people) {
+                transporter.sendMail({ from: process.env.EMAIL, to: p.email, subject: `"${course.title}" is no longer available`, text: [`Hello ${p.fullName},`, "", `The course "${course.title}" has been removed. ${GONE_MESSAGE}`, "", "Samaale Academy"].join("\n") })
+                    .catch((error) => console.error("Could not send email:", error.message));
+            }
+        }
         const videos = await courseVideoTable.find({ course: course.slug }, "file.filename").lean();
         for (const v of videos) fs.promises.unlink(path.join(COURSE_VIDEO_DIR, v.file.filename)).catch(() => {});
-        await Promise.all([course.deleteOne(), courseVideoTable.deleteMany({ course: course.slug })]);
+        // purchases stay (they are payment records for Finance); learning progress goes with the course
+        await Promise.all([course.deleteOne(), courseVideoTable.deleteMany({ course: course.slug }), progressTable.deleteMany({ course: course.slug })]);
         await loadSelfPacedCourses();
-        return res.json({ success: true, message: "Course deleted" });
+        return res.json({ success: true, message: learners.length ? `Deleted "${course.title}". Its ${learners.length} learner(s) were told it is no longer available.` : "Course deleted" });
     } catch (error) {
         return serverError(res, error);
     }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, FileText, Gauge, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useT } from "../../i18n/online.js";
+import { useVideoLoading, VideoLoadingOverlay } from "../../components/VideoLoading.jsx";
 
 // Lesson video with its own controls, made for both mouse and touch:
 // - phones have no hover, so a tap shows the controls; they hide again 3 s after the video starts playing
@@ -54,6 +55,7 @@ const VideoPlayer = (
     const [buffered, setBuffered] = useState(0);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const hideTimer = useRef(null);
+    const loader = useVideoLoading(videoRef);
 
     // controls stay while paused or while a menu is open; while playing they hide after a few seconds
     const wake = () => {
@@ -186,8 +188,9 @@ const VideoPlayer = (
                         preload="metadata"
                         controlsList="nodownload"
                         onPointerUp={onPictureTap}
+                        {...loader.events}
                         onPlay={() => { onPlay(); wake(); }}
-                        onPause={() => { onPause(); setShown(true); }}
+                        onPause={() => { onPause(); setShown(true); loader.events.onPause(); }}
                         onTimeUpdate={(e) => {
                             onTimeUpdate(e);
                             const v = e.currentTarget;
@@ -205,6 +208,9 @@ const VideoPlayer = (
                         className={`block w-full bg-black object-contain ${full ? "h-full max-h-none" : "aspect-video max-h-[85svh]"}`}
                     />
 
+                    {/* the video stopped to load more: a spinner, then help for a slow or dropped connection */}
+                    <VideoLoadingOverlay {...loader} />
+
                     {/* Phones: big rewind / play / forward buttons in the middle */}
                     <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-8 transition-opacity duration-200 sm:gap-10 ${full ? "bottom-24" : "bottom-[4.75rem]"} sm:bottom-0 ${visible ? "opacity-100" : "opacity-0"}`}>
                         <button type="button" onClick={() => { onSkip(-10); wake(); }} aria-label={t("Rewind 10 seconds")} tabIndex={visible ? 0 : -1}
@@ -213,7 +219,7 @@ const VideoPlayer = (
                         </button>
                         <button type="button" onClick={play} aria-label={isPlaying ? t("Pause video") : t("Play video")} tabIndex={visible ? 0 : -1}
                             className={`inline-flex h-14 w-14 items-center justify-center rounded-full bg-(--solid) text-(--on-solid) shadow-xl transition active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]
-                                ${visible ? "pointer-events-auto" : ""} ${isPlaying ? "sm:hidden" : ""}`}>
+                                ${visible ? "pointer-events-auto" : ""} ${isPlaying ? "sm:hidden" : ""} ${loader.state !== "idle" ? "invisible" : ""}`}>
                             {isPlaying ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
                         </button>
                         <button type="button" onClick={() => { onSkip(10); wake(); }} aria-label={t("Forward 10 seconds")} tabIndex={visible ? 0 : -1}

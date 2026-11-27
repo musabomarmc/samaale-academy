@@ -1,8 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
 // Pieces shared by Teachers, Lessons & videos, the Classroom and Teacher payments
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { PlayCircle, Star, X } from "lucide-react";
 import { useT, tr, formatDate, languageHeaders } from "../i18n/online.js";
+import { useVideoLoading, VideoLoadingOverlay } from "../components/VideoLoading.jsx";
 
 // ---------- videos ----------
 
@@ -36,20 +37,26 @@ export const uploadWithProgress = (url, form, onProgress) => new Promise((resolv
 });
 export const fileSize = (bytes = 0) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
+// An uploaded (or direct MP4 / WebM) lesson video with the browser's controls, plus help when it stops to load
+const FileVideo = ({ src, title }) => {
+    const videoRef = useRef(null);
+    const loader = useVideoLoading(videoRef);
+    return (
+        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl shadow-blue-950/20 ring-1 ring-black/5">
+            {/* preload="metadata": only the first bytes load until the student presses play (low-bandwidth friendly) */}
+            <video ref={videoRef} src={src} title={title} controls preload="metadata" playsInline controlsList="nodownload" className="absolute inset-0 h-full w-full" {...loader.events} />
+            <VideoLoadingOverlay {...loader} native />
+        </div>
+    );
+};
+
 // 16:9 player for a lesson video: the uploaded MP4 / WebM (or, for lessons saved before uploads, privacy-enhanced YouTube or Vimeo)
 export const VideoEmbed = ({ video, file, title }) => {
     const t = useT();
     const src = embedUrl(video);
     // the uploaded video plays first; a direct MP4 / WebM link plays in the same player
     const direct = !file?.filename && video?.provider === "file" ? video.id : null;
-    if (file?.filename || direct) {
-        return (
-            <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl shadow-blue-950/20 ring-1 ring-black/5">
-                {/* preload="metadata": only the first bytes load until the student presses play (low-bandwidth friendly) */}
-                <video src={direct || lessonFileUrl(file)} title={title || t("Lesson video")} controls preload="metadata" playsInline controlsList="nodownload" className="absolute inset-0 h-full w-full" />
-            </div>
-        );
-    }
+    if (file?.filename || direct) return <FileVideo src={direct || lessonFileUrl(file)} title={title || t("Lesson video")} />;
     if (!src) {
         return (
             <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 text-blue-100/70">

@@ -1,5 +1,7 @@
 # Deploying Samaale Academy
 
+> Step-by-step version for running the live server (updates, setup from zero, backups, what to keep private): **SERVER-GUIDE.md**.
+
 One Node.js server runs everything: the API, the built website (`front-end/dist`) and the uploaded files.
 It needs **MongoDB** and a **disk that keeps its files** between restarts (uploads and lesson videos are stored on disk).
 Lesson videos live outside the project directory and are only streamed from authenticated API routes.

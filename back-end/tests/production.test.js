@@ -71,7 +71,8 @@ describe("unsafe production settings stop the server", () => {
 const built = fs.existsSync(path.join(ROOT, "front-end", "dist", "index.html"));
 describe("the production server", { skip: !built && "front-end/dist is not built (npm run build)" }, () => {
     test("pages have a Content-Security-Policy; addresses outside the app are not served", async () => {
-        const app = await startApp("production", PROD);
+        // FORCE_HTTPS off: the test talks plain http (a local .env may switch it on)
+        const app = await startApp("production", { ...PROD, FORCE_HTTPS: "" });
         try {
             const page = await fetch(`${app.base}/courses`);
             assert.equal(page.status, 200);

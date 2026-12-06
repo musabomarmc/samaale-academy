@@ -5,7 +5,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
-    let data = {};
+    let data;
     try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() || "" }; }
     const title = data.title || "Samaale Academy";
     event.waitUntil(self.registration.showNotification(title, {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, Lock, Sparkles, Clock, BookLock, RefreshCw, ShoppingBag } from "lucide-react";
+import { Loader2, Lock, Sparkles, Clock, BookLock, RefreshCw, ShoppingBag, WifiOff } from "lucide-react";
+import { openedBefore, rememberOpenedLesson } from "../../utils/pwa.js";
 import { useApi } from "../../context/api.context.jsx";
 import { useSubscription } from "../../context/subscription.context.jsx";
 import { courses } from "../courses.js";
@@ -164,7 +165,10 @@ const LessonGate = ({ courseId, lessonId, children, onAllowed }) => {
         checkAccess(courseId, lessonId).then((res) => {
             if (cancelled) return;
             setResult({ key, ...res });
-            if (res.allowed) onAllowed?.(res);
+            if (res.allowed) {
+                rememberOpenedLesson(user?._id, `${courseId}/${lessonId}`);
+                onAllowed?.(res);
+            }
             if (res.usage) refresh(); // keep the dashboard's trial tracker current
         });
         return () => { cancelled = true; };
@@ -183,6 +187,17 @@ const LessonGate = ({ courseId, lessonId, children, onAllowed }) => {
 
     // staff are never locked out, even when the check fails
     if (!result.success && staff) return children;
+    // no internet (status 0): a lesson this learner opened before stays readable from the saved copy
+    if (!result.success && result.status === 0 && openedBefore(user?._id, `${courseId}/${lessonId}`)) {
+        return (
+            <>
+                <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                    <WifiOff className="h-4 w-4 shrink-0" /> {t("You are offline. The notes are from your last visit; videos need the internet.")}
+                </p>
+                {children}
+            </>
+        );
+    }
     if (!result.success) {
         return (
             <GateCard Icon={RefreshCw} title={t("Couldn't load this lesson")}

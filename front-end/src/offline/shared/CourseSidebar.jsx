@@ -9,6 +9,8 @@ const CourseSidebar = (
     const t = useT();
     // a lesson's length: its video's real length when known (CoursePlayer), else the time the teacher typed
     const lengthOf = (lesson) => durationOf?.(lesson) || (lesson.duration ? t(lesson.duration) : "");
+    // lessons are numbered through the whole course (as "Lesson 4 of 30" above the lesson)
+    const numberOf = new Map(sections.flatMap((s) => s.lessons).map((lesson, i) => [lesson.id, i + 1]));
 
     return (
         <aside className="w-full h-full min-h-0 flex flex-col bg-white dark:bg-slate-900 overflow-hidden">
@@ -85,12 +87,15 @@ const CourseSidebar = (
                                                     }`}
                                             >
                                                 <span
-                                                    className={`shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full ${withVideo
-                                                        ? "bg-(--solid)/15 dark:bg-(--solid)/20 text-(--ink) dark:text-(--ink-dark)"
-                                                        : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
+                                                    aria-label={t("Lesson {{n}}", { n: numberOf.get(lesson.id) })}
+                                                    className={`shrink-0 inline-flex items-center justify-center min-w-7 h-7 px-1 rounded-full text-xs font-bold tabular-nums ${isActive
+                                                        ? "bg-(--solid) text-white"
+                                                        : withVideo
+                                                            ? "bg-(--solid)/15 dark:bg-(--solid)/20 text-(--ink) dark:text-(--ink-dark)"
+                                                            : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                                                         }`}
                                                 >
-                                                    {withVideo ? <Play size={12} /> : <FileText size={12} />}
+                                                    {numberOf.get(lesson.id)}
                                                 </span>
 
                                                 <span className="flex-1 min-w-0">
@@ -105,7 +110,7 @@ const CourseSidebar = (
                                                     <small className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
                                                         {lengthOf(lesson) && <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums text-slate-600 dark:text-slate-300"><Clock size={11} />{lengthOf(lesson)}</span>}
                                                         {lengthOf(lesson) && <span aria-hidden>·</span>}
-                                                        <span className="truncate">{withVideo ? t("Video + notes") : t("Guided notes")}</span>
+                                                        <span className="inline-flex min-w-0 items-center gap-1">{withVideo ? <Play size={10} className="shrink-0" /> : <FileText size={10} className="shrink-0" />}<span className="truncate">{withVideo ? t("Video + notes") : t("Guided notes")}</span></span>
                                                         {lesson.files > 0 && <span className="inline-flex shrink-0 items-center gap-0.5" title={t("Lesson files")}><Paperclip size={11} />{lesson.files}</span>}
                                                     </small>
                                                 </span>

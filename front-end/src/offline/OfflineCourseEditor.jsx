@@ -21,6 +21,7 @@ import { confirmDialog } from "../components/ConfirmDialog.jsx";
 import VideoLocked from "../components/VideoLocked.jsx";
 import { videoAccess } from "../utils/roles.js";
 import { MaterialsPanel } from "../online/LessonMaterials.jsx";
+import { MAX_LESSON_SECONDS, clock, lessonSeconds, parseDuration } from "../utils/duration.js";
 
 const VIDEO_TYPES = "video/mp4,video/webm,.mp4,.webm";
 const smallButton = "inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800";
@@ -29,10 +30,10 @@ const PRICE_PICKS = [0, 5, 10, 20];
 let uid = 0;
 const key = () => `k${++uid}`;
 
-const blankLesson = () => ({ key: key(), title: "", durationMinutes: "", notes: "", videoUrl: "", resources: [] });
+const blankLesson = () => ({ key: key(), title: "", duration: "", notes: "", videoUrl: "", resources: [] });
 
-// A video's length in whole minutes (at least 1), read from the file or address in the browser; null if it cannot be read
-const videoMinutes = (src) => new Promise((resolve) => {
+// A video's length in seconds, read from the file or address in the browser; null if it cannot be read
+const videoSeconds = (src) => new Promise((resolve) => {
     const video = document.createElement("video");
     const done = (value) => {
         video.removeAttribute("src");
@@ -41,7 +42,7 @@ const videoMinutes = (src) => new Promise((resolve) => {
     };
     video.preload = "metadata";
     video.muted = true;
-    video.onloadedmetadata = () => done(Number.isFinite(video.duration) && video.duration > 0 ? Math.min(600, Math.max(1, Math.round(video.duration / 60))) : null);
+    video.onloadedmetadata = () => done(Number.isFinite(video.duration) && video.duration > 0 ? Math.min(MAX_LESSON_SECONDS, Math.max(1, Math.round(video.duration))) : null);
     video.onerror = () => done(null);
     setTimeout(() => done(null), 15000);
     video.src = src;
@@ -55,14 +56,14 @@ const formFrom = (c) => ({
     instructorId: c?.instructorId?._id || c?.instructorId || "",
     instructorProfile: c?.instructorId?._id ? { _id: c.instructorId._id, name: c.instructorId.fullName, avatar: c.instructorId.avatar, title: c.instructorId.teacher?.academicTitle || c.instructorId.teacher?.specialization || "" } : null,
     sections: c?.sections?.length
-        ? c.sections.map((s) => ({ key: key(), id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ key: key(), id: l.id, title: l.title, durationMinutes: l.durationMinutes ?? "", notes: l.notes || "", videoUrl: l.videoUrl || videoLinkOf(l.video), resources: l.resources || [] })) }))
+        ? c.sections.map((s) => ({ key: key(), id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ key: key(), id: l.id, title: l.title, duration: clock(lessonSeconds(l)), notes: l.notes || "", videoUrl: l.videoUrl || videoLinkOf(l.video), resources: l.resources || [] })) }))
         : [blankSection()]
 });
 // what is sent to the server (React keys left out)
 // eslint-disable-next-line no-unused-vars -- instructorProfile is only for the preview
 const payload = ({ instructorProfile, ...form }) => ({
     ...form, price: Number(form.price), instructorId: form.instructorId || null,
-    sections: form.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationMinutes: l.durationMinutes === "" ? null : Number(l.durationMinutes), notes: l.notes, videoUrl: (l.videoUrl || "").trim(), resources: l.resources || [] })) }))
+    sections: form.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationSeconds: parseDuration(l.duration), notes: l.notes, videoUrl: (l.videoUrl || "").trim(), resources: l.resources || [] })) }))
 });
 const move = (list, index, by) => {
     const next = [...list];
@@ -163,6 +164,20 @@ const Counter = ({ value, max }) => (
     <span className={`text-[11px] font-normal tabular-nums ${value.length > max * 0.9 ? "text-amber-600" : "text-gray-400"}`}>{value.length}/{max}</span>
 );
 
+// A lesson's length: "10" (minutes), "37:42" or "1:20:43". A clock icon, and a red edge while it cannot be read.
+const LessonTime = ({ value, onChange }) => {
+    const t = useT();
+    const bad = Number.isNaN(parseDuration(value));
+    return (
+        <label className="relative w-32 flex-shrink-0" title={t("Time: 10, 37:42 or 1:20:43")}>
+            <Clock className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${bad ? "text-red-500" : "text-gray-400"}`} />
+            <input value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => { const s = parseDuration(value); if (s) onChange(clock(s)); }}
+                inputMode="numeric" maxLength={8} placeholder="mm:ss" aria-label={t("Lesson time (minutes:seconds)")} aria-invalid={bad}
+                className={`${inputClass} py-2 pl-9 text-center font-semibold tabular-nums ${bad ? "!border-red-400 focus:!border-red-500" : ""}`} />
+        </label>
+    );
+};
+
 // The video of one saved lesson: its state and an upload button (a teacher's video waits for an admin)
 const LessonVideo = ({ course, lesson, videos, admin, canUpload, onUploaded, onDuration }) => {
     const t = useT();
@@ -177,9 +192,9 @@ const LessonVideo = ({ course, lesson, videos, admin, canUpload, onUploaded, onD
         if (!file) return;
         // the lesson's time comes from the video itself
         const local = URL.createObjectURL(file);
-        videoMinutes(local).then((minutes) => {
+        videoSeconds(local).then((seconds) => {
             URL.revokeObjectURL(local);
-            if (minutes) onDuration?.(minutes);
+            if (seconds) onDuration?.(seconds);
         });
         setProgress(0);
         const form = new FormData();
@@ -273,9 +288,9 @@ const OfflineCourseEditor = () => {
     const probed = useRef(new Set());                         // video addresses already measured
 
     // Sets a lesson's time only while it is still empty (the teacher's own number always wins)
-    const fillMinutes = (lessonKey, minutes) => setForm((f) => ({
+    const fillDuration = (lessonKey, seconds) => setForm((f) => ({
         ...f,
-        sections: f.sections.map((s) => ({ ...s, lessons: s.lessons.map((l) => (l.key === lessonKey && !l.durationMinutes ? { ...l, durationMinutes: minutes } : l)) }))
+        sections: f.sections.map((s) => ({ ...s, lessons: s.lessons.map((l) => (l.key === lessonKey && !l.duration ? { ...l, duration: clock(seconds) } : l)) }))
     }));
 
     const adopt = (c) => {
@@ -308,7 +323,7 @@ const OfflineCourseEditor = () => {
     // Lessons without a time get it from their approved video (or a direct MP4 / WebM link)
     useEffect(() => {
         let cancelled = false;
-        const jobs = form.sections.flatMap((s) => s.lessons).filter((l) => !l.durationMinutes).map((l) => {
+        const jobs = form.sections.flatMap((s) => s.lessons).filter((l) => !l.duration).map((l) => {
             const approved = videos.find((v) => v.lessonId === l.id && v.status === "approved" && v.url);
             const direct = parseVideoLink(l.videoUrl)?.provider === "file" ? l.videoUrl.trim() : null;
             return { key: l.key, src: approved?.url || direct };
@@ -318,10 +333,10 @@ const OfflineCourseEditor = () => {
             let filled = 0;
             for (const job of jobs) {
                 probed.current.add(job.src);
-                const minutes = await videoMinutes(job.src);
+                const seconds = await videoSeconds(job.src);
                 if (cancelled) return;
-                if (minutes) {
-                    fillMinutes(job.key, minutes);
+                if (seconds) {
+                    fillDuration(job.key, seconds);
                     filled++;
                 }
             }
@@ -338,7 +353,7 @@ const OfflineCourseEditor = () => {
     const dirty = JSON.stringify(payload(form)) !== saved;
     const savedLessonIds = new Set((course.sections || []).flatMap((s) => s.lessons.map((l) => l.id)));
     const lessonTotal = form.sections.reduce((n, s) => n + s.lessons.length, 0);
-    const minutesTotal = form.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + (Number(l.durationMinutes) || 0), 0), 0);
+    const minutesTotal = Math.round(form.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + (parseDuration(l.duration) || 0), 0), 0) / 60);
     const videoCount = new Set(videos.filter((v) => v.status === "approved").map((v) => v.lessonId)).size;
 
     const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -349,6 +364,11 @@ const OfflineCourseEditor = () => {
     const save = async () => {
         if (form.title.trim().length < 3) {
             setMessage({ ok: false, text: t("Give the course a title (at least 3 characters)") });
+            return null;
+        }
+        const badTime = form.sections.flatMap((s) => s.lessons).find((l) => Number.isNaN(parseDuration(l.duration)));
+        if (badTime) {
+            setMessage({ ok: false, text: t("\"{{title}}\": write the time like 10, 37:42 or 1:20:43", { title: badTime.title.trim() || "—" }) });
             return null;
         }
         setBusy("save");
@@ -548,10 +568,7 @@ const OfflineCourseEditor = () => {
                                                     <div className="flex items-center gap-2">
                                                         <span className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-gray-100 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">{li + 1}</span>
                                                         <input value={lesson.title} onChange={(e) => setLesson(si, li, { title: e.target.value })} maxLength={140} placeholder={t("Lesson title")} aria-label={t("Section {{s}}, lesson {{n}} title", { s: si + 1, n: li + 1 })} className={`${inputClass} py-2`} />
-                                                        <span className="relative w-28 flex-shrink-0">
-                                                            <input type="number" min={1} max={600} value={lesson.durationMinutes} onChange={(e) => setLesson(si, li, { durationMinutes: e.target.value })} placeholder="—" aria-label={t("Duration in minutes")} className={`${inputClass} py-2 pr-11`} />
-                                                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">{t("min")}</span>
-                                                        </span>
+                                                        <LessonTime value={lesson.duration} onChange={(duration) => setLesson(si, li, { duration })} />
                                                         <span className="flex flex-shrink-0">
                                                             <button type="button" className={iconButton} disabled={li === 0} onClick={() => setSection(si, { lessons: move(section.lessons, li, -1) })} aria-label={t("Move up")}><ArrowUp className="h-4 w-4" /></button>
                                                             <button type="button" className={iconButton} disabled={li === section.lessons.length - 1} onClick={() => setSection(si, { lessons: move(section.lessons, li, 1) })} aria-label={t("Move down")}><ArrowDown className="h-4 w-4" /></button>
@@ -582,7 +599,7 @@ const OfflineCourseEditor = () => {
                                                         <div className="mt-2 space-y-2">
                                                             {/* the uploaded video plays first; the link is the backup (or the only video) */}
                                                             {lesson.id && savedLessonIds.has(lesson.id) && course.slug
-                                                                ? <LessonVideo course={course.slug} lesson={lesson} videos={videos} admin={admin} canUpload={access.upload} onUploaded={videoUploaded} onDuration={(minutes) => fillMinutes(lesson.key, minutes)} />
+                                                                ? <LessonVideo course={course.slug} lesson={lesson} videos={videos} admin={admin} canUpload={access.upload} onUploaded={videoUploaded} onDuration={(seconds) => fillDuration(lesson.key, seconds)} />
                                                                 : <p className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-500 dark:bg-gray-800/50 dark:text-gray-400"><Film className="h-4 w-4" /> {t("Save the course to upload this lesson's video.")}</p>}
                                                             <div className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 ${lesson.videoUrl && !parseVideoLink(lesson.videoUrl) ? "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20" : "border-gray-200 dark:border-gray-700"}`}>
                                                                 <Link2 className={`h-4 w-4 flex-shrink-0 ${parseVideoLink(lesson.videoUrl) ? "text-blue-600" : "text-gray-400"}`} />

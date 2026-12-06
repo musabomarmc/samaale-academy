@@ -5039,5 +5039,8 @@
     "Only an admin can delete a course that has learners": "Maamule keliya ayaa tirtiri kara koorso arday leh",
     "Loading video…": "Muuqaalka waa la soo rarayaa…",
     "Your connection is slow. The video is still loading…": "Internet-kaagu waa gaabis. Muuqaalka weli waa la soo rarayaa…",
-    "The video stopped loading. Check your connection and try again.": "Muuqaalka wuu joogsaday. Hubi internet-kaaga oo isku day mar kale."
+    "The video stopped loading. Check your connection and try again.": "Muuqaalka wuu joogsaday. Hubi internet-kaaga oo isku day mar kale.",
+    "Lesson time (minutes:seconds)": "Waqtiga casharka (daqiiqado:ilbiriqsiyo)",
+    "Time: 10, 37:42 or 1:20:43": "Waqtiga: 10, 37:42 ama 1:20:43",
+    "\"{{title}}\": write the time like 10, 37:42 or 1:20:43": "\"{{title}}\": u qor waqtiga sidan: 10, 37:42 ama 1:20:43"
 }

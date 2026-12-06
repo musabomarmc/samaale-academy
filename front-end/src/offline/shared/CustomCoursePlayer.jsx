@@ -8,6 +8,7 @@ import { courseThemes } from "./themes.js";
 import { iconFor } from "../../components/techIcons.js";
 import { THEME_FOR_COLOR } from "../offlineKit.jsx";
 import { tr, verbatim, useT } from "../../i18n/online.js";
+import { clock, lessonSeconds } from "../../utils/duration.js";
 
 // A course created in Offline → Courses, in the same lesson player as the built-in courses
 // (plans, free trial, purchase, progress, certificate and uploaded videos all work the same way)
@@ -32,7 +33,8 @@ const playerCourse = (c) => ({
             id: l.id,
             slug: l.id,
             title: verbatim(l.title),
-            duration: l.durationMinutes ? verbatim(`${l.durationMinutes} min`) : "",
+            // the time the teacher typed, as a clock: 37:42, 1:20:43
+            duration: lessonSeconds(l) ? verbatim(clock(lessonSeconds(l))) : "",
             // a video link: YouTube / Vimeo / Drive in their player, a direct MP4 / WebM in ours (an approved upload wins)
             link: l.video || null,
             files: l.resources?.length || 0,

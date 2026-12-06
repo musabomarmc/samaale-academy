@@ -7,6 +7,7 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { ConfirmHost } from "./components/ConfirmDialog.jsx";
 import { PasswordPromptHost } from "./components/PasswordPrompt.jsx";
 import RouteTitle from "./components/RouteTitle.jsx";
+import AppUpdate from "./components/AppUpdate.jsx";
 import AssistantWidget from "./components/assistant/AssistantWidget.jsx";
 import MainLayout from "./components/MainLayout.jsx"
 import { useApi } from "./context/api.context.jsx";
@@ -21,6 +22,7 @@ const CoursesCatalog = lazy(() => import("./public/CoursesCatalog.jsx"));
 const Instructors = lazy(() => import("./public/Instructors.jsx"));
 const About = lazy(() => import("./public/About.jsx"));
 const Pricing = lazy(() => import("./public/Pricing.jsx"));
+const GetApp = lazy(() => import("./public/GetApp.jsx"));
 
 // authentication
 const SignIn = lazy(() => import("./authentication/Sign_in.jsx"));
@@ -161,6 +163,7 @@ const App = () => {
                     <Route path="/about" element={<About />} />
                     <Route path="/pricing" element={<Pricing />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/app" element={<GetApp />} />
                     <Route path="/verify" element={<VerifyCertificate />} />
                     <Route path="/verify/:code" element={<VerifyCertificate />} />
                     <Route path="/online" element={<OnlineHome />} />
@@ -311,6 +314,7 @@ const App = () => {
         {!/^\/online\/live\/[^/]+\/room/.test(pathname) && can(user, "assistant") && <AssistantWidget />}
         {/* The site's confirmation box (components/ConfirmDialog.jsx) */}
         <ConfirmHost />
+        <AppUpdate />
         <PasswordPromptHost />
         </ErrorBoundary>
     )

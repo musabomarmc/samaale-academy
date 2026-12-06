@@ -102,7 +102,12 @@ if (PRODUCTION) {
 
     // Built files have a fingerprint in their name, so browsers may keep them for a year
     app.use("/assets", express.static(path.join(DIST, "assets"), { maxAge: "365d", immutable: true }));
-    app.use(express.static(DIST, { index: false, maxAge: "1d" }));
+    // Other files may be kept a day, except the app's service worker, manifest and offline page: those are checked on
+    // every visit, so a new version reaches everyone
+    const ALWAYS_CHECK = new Set(["sw.js", "manifest.webmanifest", "offline.html"]);
+    app.use(express.static(DIST, { index: false, maxAge: "1d", setHeaders: (res, file) => {
+        if (ALWAYS_CHECK.has(path.basename(file))) res.set("Cache-Control", "no-cache");
+    } }));
     // Missing files stay 404; every other address is a page of the app
     app.get(/^\/(uploads|videos|assets)\//, (req, res) => res.status(404).send("Not found"));
     app.get(/.*/, sendIndex);

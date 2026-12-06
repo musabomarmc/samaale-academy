@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     BookOpen, ChevronDown, Menu, X, Sun, Moon, LayoutDashboard, BarChart3,
     GraduationCap, User, Settings, LogOut, ShieldCheck, Crown, Wallet, Scale, Bell, Megaphone,
-    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight, Ellipsis, KeyRound, Clapperboard, MapPin, ShieldAlert
+    Home, Users, Tag, Info, Globe, Wifi, School, ChevronRight, Ellipsis, KeyRound, Clapperboard, MapPin, ShieldAlert, Smartphone
 } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { useTheme } from "../context/theme.context.jsx";
@@ -25,7 +25,8 @@ const browseLinks = (user) => [
 const MAIN_LINKS = [
     { to: "/instructors", get label() { return tr("Instructors"); }, Icon: Users },
     { to: "/pricing", get label() { return tr("Pricing"); }, Icon: Tag },
-    { to: "/about", get label() { return tr("About"); }, Icon: Info }
+    { to: "/about", get label() { return tr("About"); }, Icon: Info },
+    { to: "/app", get label() { return tr("Get the app"); }, Icon: Smartphone }
 ];
 
 // Closes a popover on outside click or Escape

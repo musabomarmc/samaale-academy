@@ -1,0 +1,27 @@
+{
+    "id": "/",
+    "name": "Samaale Academy",
+    "short_name": "Samaale",
+    "description": "Practical, project-based courses: learn coding, live online classes and certificates.",
+    "lang": "en",
+    "dir": "ltr",
+    "start_url": "/?source=app",
+    "scope": "/",
+    "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
+    "orientation": "any",
+    "background_color": "#ffffff",
+    "theme_color": "#0b1220",
+    "categories": ["education"],
+    "icons": [
+        { "src": "/brand/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/brand/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/brand/app/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "/brand/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "shortcuts": [
+        { "name": "My learning", "short_name": "My learning", "url": "/my-courses", "icons": [{ "src": "/brand/app/icon-192.png", "sizes": "192x192" }] },
+        { "name": "All courses", "short_name": "Courses", "url": "/courses", "icons": [{ "src": "/brand/app/icon-192.png", "sizes": "192x192" }] },
+        { "name": "Notifications", "short_name": "Notifications", "url": "/notifications", "icons": [{ "src": "/brand/app/icon-192.png", "sizes": "192x192" }] }
+    ]
+}

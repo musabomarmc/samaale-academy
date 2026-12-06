@@ -99,6 +99,7 @@ const Footer = () => {
                         </Column>
 
                         <Column title={t("Support")}>
+                            <FooterLink to="/app">{t("Get the app")}</FooterLink>
                             <FooterLink to="/need-help">{t("Help center")}</FooterLink>
                             <FooterLink to="/contact">{t("Contact us")}</FooterLink>
                             <FooterLink to="/privacy-policy">{t("Privacy policy")}</FooterLink>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>You are offline · Samaale Academy</title>
+    <link rel="icon" type="image/png" href="/brand/favicon-64.png" />
+    <style>
+        :root { color-scheme: light dark; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+            font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #f1f5f9; color: #0f172a; }
+        .card { width: 100%; max-width: 420px; text-align: center; background: #fff; border-radius: 24px; padding: 36px 28px;
+            box-shadow: 0 20px 50px -20px rgba(15, 23, 42, .25); }
+        .logo { width: 96px; height: 96px; border-radius: 24px; background: #fff; display: grid; place-items: center; margin: 0 auto 20px;
+            box-shadow: 0 8px 24px -8px rgba(37, 99, 235, .45); }
+        .logo img { width: 80px; height: 80px; object-fit: contain; }
+        h1 { font-size: 22px; margin: 0 0 8px; }
+        p { margin: 0 0 6px; color: #475569; line-height: 1.55; font-size: 15px; }
+        .so { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
+        a.button { display: inline-block; margin-top: 22px; padding: 12px 22px; border-radius: 14px; background: #2563eb; color: #fff;
+            font-weight: 700; text-decoration: none; }
+        @media (prefers-color-scheme: dark) {
+            body { background: #0b1220; color: #f1f5f9; }
+            .card { background: #111a2e; box-shadow: none; border: 1px solid #1e293b; }
+            p { color: #94a3b8; }
+            .so { border-color: #1e293b; }
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="logo"><img src="/brand/logo-mark.png" alt="Samaale Academy" /></div>
+        <h1>You are offline</h1>
+        <p>This page has not been saved on your device yet. Connect to the internet and try again.</p>
+        <p>Pages and lessons you opened before still work without internet.</p>
+        <p class="so" lang="so">Internet kuma xidhnid. Ku xidh internet-ka oo isku day mar kale. Bogagga iyo casharrada aad hore u furtay way shaqaynayaan internet la&rsquo;aan.</p>
+        <a class="button" href="/">Try again · Isku day mar kale</a>
+    </main>
+</body>
+</html>

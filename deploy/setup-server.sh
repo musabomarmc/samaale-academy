@@ -37,7 +37,8 @@ else
     sudo apt-get update -qq && sudo apt-get install -y -qq mongodb-database-tools
     command -v mongodump >/dev/null 2>&1 && ok "mongodump installed" || warn "mongodump could not be installed: see https://www.mongodb.com/try/download/database-tools"
 fi
-sudo mkdir -p "$BACKUP_DIR" && sudo chown "$(id -un)" "$BACKUP_DIR"
+# only needs sudo when the folder is missing or not ours (the app user often has no sudo: create it as root then)
+if [ ! -w "$BACKUP_DIR" ]; then sudo mkdir -p "$BACKUP_DIR" && sudo chown "$(id -un)" "$BACKUP_DIR"; fi
 ok "backups go to $BACKUP_DIR"
 
 step "2. First backup (checks that it works)"

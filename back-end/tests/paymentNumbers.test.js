@@ -6,7 +6,8 @@ import { allPaymentMethods } from "../config/plans.js";
 
 let app, admin;
 before(async () => {
-    app = await startApp("payment-numbers");
+    // Fixed methods, so the test does not depend on the PAYMENT_ settings in a local .env
+    app = await startApp("payment-numbers", { PAYMENT_METHODS: "evc,zaad", PAYMENT_EVC_NUMBER: "0610000000", PAYMENT_ZAAD_NUMBER: "636000" });
     admin = await app.signInAdmin((await app.createUser({ role: "admin", accessLevel: "super_admin" })).email);
 });
 after(async () => { await app?.stop(); });

@@ -87,6 +87,13 @@ describe("the production server", { skip: !built && "front-end/dist is not built
                 const text = await res.text();
                 assert.ok(!/JWT_SECRET|MONGODB_URI|"dependencies"/.test(text), `${url} leaked a file`);
             }
+            // the installable app: its files are always checked for a newer version
+            for (const [url, type] of [["/sw.js", /javascript/], ["/manifest.webmanifest", /manifest\+json/], ["/offline.html", /html/]]) {
+                const res = await fetch(`${app.base}${url}`);
+                assert.equal(res.status, 200, url);
+                assert.match(res.headers.get("content-type") || "", type, url);
+                assert.match(res.headers.get("cache-control") || "", /no-cache/, url);
+            }
             const api = await app.call("GET", "/api/does-not-exist");
             assert.equal(api.status, 404);
             assert.deepEqual(api.data, { success: false, message: "Not found" });

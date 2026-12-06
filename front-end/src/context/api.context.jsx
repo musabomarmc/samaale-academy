@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { reportSessionEnd, onSessionEnd, NOTICE_KEY } from "../utils/sessionEvents.js";
 import { languageHeaders, localizeResponse, tr } from "../i18n/online.js";
 import { confirmIdentity } from "../components/PasswordPrompt.jsx";
+import { clearOfflineUserData } from "../utils/pwa.js";
 
 const apiContext = createContext();
 
@@ -152,6 +153,8 @@ export const ApiProvider = ({ children }) => {
         setSignedOutAt(deliberate ? window.location.pathname : null);
         localStorage.removeItem("user");
         sessionStorage.removeItem("user");
+        // course data saved for offline reading leaves this device too
+        clearOfflineUserData();
     };
 
     // On page load, refresh the saved user from the server (status, avatar, approvals may have changed)

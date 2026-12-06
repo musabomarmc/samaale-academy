@@ -25,7 +25,8 @@ const REASONS = {
 };
 
 // "Recommended for you": the next courses worth taking, with the reason for each. Renders nothing when there are none.
-const Recommendations = ({ limit = 4, title, className = "" }) => {
+// exclude: the self-paced course the learner is in now (never suggested on its own page)
+const Recommendations = ({ limit = 4, title, className = "", exclude }) => {
     const t = useT();
     const { user } = useApi();
     const [items, setItems] = useState(null);
@@ -42,7 +43,7 @@ const Recommendations = ({ limit = 4, title, className = "" }) => {
     }, [userId, limit]);
 
     // Created courses join the catalog a moment after the page opens: only show what can be linked to
-    const shown = (items || []).map((item) => {
+    const shown = (items || []).filter((item) => !(exclude && item.kind !== "online" && item.id === exclude)).map((item) => {
         if (item.kind === "online") return { ...item, link: `/online/courses/${item.slug}` };
         const course = courses.find((c) => c.id === item.id && !c.comingSoon);
         return course ? { ...item, course, link: course.courseLink } : null;
@@ -62,7 +63,12 @@ const Recommendations = ({ limit = 4, title, className = "" }) => {
                     return (
                         <li key={`${item.kind}-${item.id}`}>
                             <Link to={item.link} className="group flex h-full items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-blue-800">
-                                {item.course ? (
+                                {item.course?.custom && item.course.courseImage ? (
+                                    // a created course's cover photo fills the square
+                                    <span className="flex h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800">
+                                        <img src={item.course.courseImage} alt="" loading="lazy" className="h-full w-full object-cover" />
+                                    </span>
+                                ) : item.course ? (
                                     <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${color.panel}`}>
                                         <CourseLogo course={item.course} className="h-9 w-9" />
                                     </span>

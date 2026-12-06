@@ -515,7 +515,7 @@ const CoursePlayer = ({ course }) => {
                             </button>
                         </div>
                     </article>
-                    <Recommendations limit={2} title={t("What to learn next")} />
+                    <Recommendations limit={2} title={t("What to learn next")} exclude={courseId} />
                     </div>
                     </LessonGate>
                 </main>

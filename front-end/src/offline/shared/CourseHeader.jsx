@@ -2,6 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, BookOpen, Clock3, Menu, CheckCircle2 } from "lucide-react";
 import { useT } from "../../i18n/online.js";
+import LogoMark from "../../../public/brand/logo-mark.png";
+
+// A course taught by the academy itself shows the Samaale Academy logo instead of a person's photo
+const ACADEMY = "samaale academy";
+const isAcademy = (name = "") => name.trim().toLowerCase() === ACADEMY;
 
 const initials = (name = "") =>
     name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -10,6 +15,8 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
     const t = useT();
     const Icon = course.icon;
     const [imageFailed, setImageFailed] = useState(false);
+    const photo = course.instructor.image && !imageFailed;
+    const academy = !photo && isAcademy(course.instructor.name);
 
     return (
         <header className="relative overflow-hidden bg-[#0a0f1d] text-slate-100 shadow-2xl border-y border-[#1e293b] sm:rounded-2xl sm:border">
@@ -79,7 +86,7 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
                         {/* Tag / Category */}
                         {course.eyebrow && (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-(--accent)/10 border border-(--accent)/40 text-(--accent) text-xs font-semibold tracking-wider uppercase shadow-[0_0_18px_rgba(var(--accent-rgb),0.4),inset_0_0_12px_rgba(var(--accent-rgb),0.15)]">
-                                <Icon size={13} className="drop-shadow-[0_0_6px_rgba(var(--accent-rgb),1)]" />
+                                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white shadow-[0_0_8px_rgba(var(--accent-rgb),0.8)]"><img src={LogoMark} alt="" className="h-4 w-4 object-contain" /></span>
                                 {t(course.eyebrow)}
                             </span>
                         )}
@@ -137,10 +144,10 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
 
                         {/* Phones: the instructor as one small line (the big portrait is for wider screens) */}
                         <div className="flex sm:hidden items-center gap-2.5 pt-1">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-900 ring-2 ring-(--accent)/50 text-xs font-bold text-(--accent)">
-                                {course.instructor.image && !imageFailed
+                            <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full ring-2 ring-(--accent)/50 text-xs font-bold text-(--accent) ${academy ? "bg-white p-1" : "bg-slate-900"}`}>
+                                {photo
                                     ? <img src={course.instructor.image} alt="" onError={() => setImageFailed(true)} className="h-full w-full object-cover object-top" />
-                                    : initials(course.instructor.name)}
+                                    : academy ? <img src={LogoMark} alt="" className="h-full w-full object-contain" /> : initials(course.instructor.name)}
                             </span>
                             <span className="min-w-0 text-sm">
                                 <span className="block text-[11px] uppercase tracking-wider text-slate-500">{t("Instructor")}</span>
@@ -163,14 +170,16 @@ const CourseHeader = ({ course, progress = 0, onToggleSidebar }) => {
 
                             {/* Image Frame */}
                             <div className="relative p-1 rounded-full bg-gradient-to-b from-(--accent) via-(--accent2)/60 to-slate-800 shadow-[0_0_40px_rgba(var(--accent-rgb),0.7),0_0_80px_rgba(var(--accent-rgb),0.35)]">
-                                <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden bg-slate-900 ring-2 ring-(--accent)/40 flex items-center justify-center">
-                                    {course.instructor.image && !imageFailed ? (
+                                <div className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden ring-2 ring-(--accent)/40 flex items-center justify-center ${academy ? "bg-white p-4" : "bg-slate-900"}`}>
+                                    {photo ? (
                                         <img
                                             src={course.instructor.image}
                                             alt={t("Course instructor")}
                                             onError={() => setImageFailed(true)}
                                             className="w-full h-full object-cover object-top drop-shadow-[0_0_18px_rgba(var(--accent-rgb),0.6)]"
                                         />
+                                    ) : academy ? (
+                                        <img src={LogoMark} alt={t("Samaale Academy logo")} className="h-full w-full object-contain" />
                                     ) : (
                                         <span className="text-3xl font-bold text-(--accent) drop-shadow-[0_0_12px_rgba(var(--accent-rgb),0.8)]">
                                             {initials(course.instructor.name)}

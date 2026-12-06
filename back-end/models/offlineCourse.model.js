@@ -22,7 +22,8 @@ const lessonSchema = new mongoose.Schema(
     {
         id: { type: String, required: true },              // stable id used by progress and videos
         title: { type: String, required: true, trim: true },
-        durationMinutes: { type: Number, default: null },
+        durationMinutes: { type: Number, default: null },  // whole minutes, rounded up (totals and older lessons)
+        durationSeconds: { type: Number, default: null },  // the exact length the teacher typed, e.g. 37:42 → 2262
         notes: { type: String, default: "" },               // lesson notes (simple formatting: ## headings, - lists, ``` code)
         // A video link (YouTube, Vimeo, Google Drive, direct MP4 / WebM): played when the lesson has no approved upload
         videoUrl: { type: String, default: "" },

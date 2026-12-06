@@ -31,7 +31,9 @@ const isId = (value) => /^[a-f0-9]{24}$/i.test(String(value || ""));
 const PART_ID = /^[a-z0-9-]{3,60}$/;
 const newPartId = (title) => `${(title || "part").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "part"}-${crypto.randomBytes(3).toString("hex")}`;
 const imageUrl = (name) => (name ? `/uploads/course-images/${name}` : null);
-const minutesOf = (course) => (course.sections || []).reduce((n, s) => n + s.lessons.reduce((m, l) => m + (l.durationMinutes || 0), 0), 0);
+const secondsOfLesson = (l) => l.durationSeconds || (l.durationMinutes || 0) * 60;
+const minutesOf = (course) => Math.round((course.sections || []).reduce((n, s) => n + s.lessons.reduce((m, l) => m + secondsOfLesson(l), 0), 0) / 60);
+const MAX_LESSON_SECONDS = 10 * 3600;
 const MANAGE_LINK = "/offline/courses";
 // course ids that would clash with a page address
 const RESERVED = new Set(["new", "online", "offline", "admin", "api", "learn"]);
@@ -83,14 +85,17 @@ const readCourseForm = (body, existing = null, software = false, videoLinks = tr
         for (const [li, l] of (Array.isArray(s.lessons) ? s.lessons : []).entries()) {
             const lessonTitle = text(l?.title, 140);
             if (lessonTitle.length < 2) return { error: `Section ${si + 1}, lesson ${li + 1} needs a title` };
-            const minutes = l.durationMinutes === "" || l.durationMinutes == null ? null : Number(l.durationMinutes);
-            if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1 || minutes > 600)) return { error: `"${lessonTitle}": the duration must be 1 to 600 minutes` };
+            // the exact length in seconds (37:42 → 2262); older clients send whole minutes
+            const given = l.durationSeconds ?? (l.durationMinutes === "" || l.durationMinutes == null ? null : Number(l.durationMinutes) * 60);
+            const seconds = given === "" || given == null ? null : Number(given);
+            if (seconds !== null && (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_LESSON_SECONDS)) return { error: `"${lessonTitle}": the time must be from 0:01 to 10:00:00` };
+            const minutes = seconds === null ? null : Math.ceil(seconds / 60);
             const videoUrl = text(l.videoUrl, 500);
             const video = parseVideoLink(videoUrl);
             if (videoUrl && !video) return { error: `"${lessonTitle}": ${VIDEO_LINK_HELP}` };
             const materials = readResources(l.resources, { kept, software, videoLinks, keptUrls, where: `"${lessonTitle}"` });
             if (materials.error) return { error: materials.error };
-            lessons.push({ id: PART_ID.test(l.id || "") ? l.id : newPartId(lessonTitle), title: lessonTitle, durationMinutes: minutes, notes: text(l.notes, 20000), videoUrl: video ? videoUrl : "", ...(video && { video }), resources: materials.resources });
+            lessons.push({ id: PART_ID.test(l.id || "") ? l.id : newPartId(lessonTitle), title: lessonTitle, durationMinutes: minutes, durationSeconds: seconds, notes: text(l.notes, 20000), videoUrl: video ? videoUrl : "", ...(video && { video }), resources: materials.resources });
         }
         if (lessons.length > 60) return { error: `Section ${si + 1} can have up to 60 lessons` };
         sections.push({ id: PART_ID.test(s.id || "") ? s.id : newPartId(sectionTitle), title: sectionTitle, lessons });
@@ -144,7 +149,7 @@ const shapeInstructor = (u) => (shownInstructor(u) ? {
 const shapePublic = (c, { content = false } = {}) => ({
     id: c.slug, title: c.title, summary: c.summary, description: c.description, category: c.category, level: c.level, color: c.color,
     instructor: shownInstructor(c.instructorId) ? c.instructorId.fullName : ACADEMY_INSTRUCTOR, instructorProfile: shapeInstructor(c.instructorId), coverImage: imageUrl(c.coverImage), price: c.price, lessons: lessonCount(c), minutes: minutesOf(c),
-    ...(content && { sections: c.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationMinutes: l.durationMinutes, notes: l.notes, video: l.video?.id ? l.video : null, resources: shapeResources(l.resources) })) })) })
+    ...(content && { sections: c.sections.map((s) => ({ id: s.id, title: s.title, lessons: s.lessons.map((l) => ({ id: l.id, title: l.title, durationMinutes: l.durationMinutes, durationSeconds: l.durationSeconds ?? null, notes: l.notes, video: l.video?.id ? l.video : null, resources: shapeResources(l.resources) })) })) })
 });
 
 const shapeManage = (c) => ({

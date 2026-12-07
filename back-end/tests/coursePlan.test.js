@@ -53,6 +53,10 @@ test("teachers build the plan, tick topics and keep ticks when the list changes"
     assert.equal(empty.status, 200, JSON.stringify(empty.data));
     assert.deepEqual(empty.data.data.roadmap, ["Components", "Navigation"]);
     assert.equal(empty.data.data.plan.length, 0);
+    // the class that counts: today's once it is over, else yesterday's (for the first half hour of the Somali day,
+    // 21:00 – 21:30 UTC, today's 00:00 class is still within its grace time), so the test passes at any hour
+    const classDay = empty.data.data.lastClass.day;
+    assert.ok([empty.data.data.today, new Date(Date.parse(`${empty.data.data.today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10)].includes(classDay), classDay);
     assert.equal((await app.call("GET", url, { cookie: other })).status, 404, "not their course");
 
     const saved = await app.call("PUT", url, { cookie: teacher, body: { topics: [{ title: "Components" }, { title: "Navigation" }, { title: " " }] } });
@@ -60,12 +64,12 @@ test("teachers build the plan, tick topics and keep ticks when the list changes"
     const [first, second] = saved.data.data.plan;
     assert.equal(saved.data.data.plan.length, 2, "blank topics are left out");
 
-    const ticked = await app.call("PATCH", `${url}/${first._id}`, { cookie: teacher, body: { done: true, note: "Built the first screen" } });
+    const ticked = await app.call("PATCH", `${url}/${first._id}`, { cookie: teacher, body: { done: true, note: "Built the first screen", day: classDay } });
     assert.equal(ticked.status, 200, JSON.stringify(ticked.data));
     assert.equal(ticked.data.data.plan[0].note, "Built the first screen");
-    assert.equal(ticked.data.data.plan[0].doneDay, ticked.data.data.today);
-    // class every day, already over: today's class is logged by the tick
-    assert.deepEqual(ticked.data.data.lastClass, { day: ticked.data.data.today, logged: true });
+    assert.equal(ticked.data.data.plan[0].doneDay, classDay);
+    // class every day, already over: that class is logged by the tick
+    assert.deepEqual(ticked.data.data.lastClass, { day: classDay, logged: true });
 
     // reorder and add: the tick stays with its topic
     const moved = await app.call("PUT", url, { cookie: admin, body: { topics: [{ _id: second._id, title: "Navigation" }, { title: "State" }, { _id: first._id, title: "Components (basics)" }] } });
@@ -78,7 +82,7 @@ test("teachers build the plan, tick topics and keep ticks when the list changes"
     assert.equal(undone.data.data.plan[2].doneAt, null);
     assert.equal(undone.data.data.lastClass.logged, false);
 
-    const skipped = await app.call("POST", `${url}/skip`, { cookie: teacher, body: { day: undone.data.data.today } });
+    const skipped = await app.call("POST", `${url}/skip`, { cookie: teacher, body: { day: classDay } });
     assert.equal(skipped.status, 200, JSON.stringify(skipped.data));
     assert.equal(skipped.data.data.lastClass.logged, true);
 });

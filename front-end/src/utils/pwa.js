@@ -90,8 +90,20 @@ export const applyUpdate = () => {
 };
 export const dismissUpdate = () => set({ updateReady: false });
 
+// Lessons this learner was allowed to open on this device: offline, their notes can still be read
+// (the access check needs the internet). Only lesson ids are kept, never the lessons themselves.
+const OPENED = "samaale-offline-lessons";
+const openedList = () => { try { return JSON.parse(localStorage.getItem(OPENED) || "[]"); } catch { return []; } };
+export const rememberOpenedLesson = (userId, lessonKey) => {
+    if (!userId) return;
+    const entry = `${userId}:${lessonKey}`;
+    try { localStorage.setItem(OPENED, JSON.stringify([entry, ...openedList().filter((e) => e !== entry)].slice(0, 500))); } catch { /* storage full */ }
+};
+export const openedBefore = (userId, lessonKey) => Boolean(userId) && openedList().includes(`${userId}:${lessonKey}`);
+
 // Signed out: course outlines and notes saved for offline reading leave this device
 export const clearOfflineUserData = () => {
+    try { localStorage.removeItem(OPENED); } catch { /* storage unavailable */ }
     try {
         navigator.serviceWorker?.controller?.postMessage({ type: "CLEAR_USER_DATA" });
         window.caches?.delete("samaale-data").catch(() => {});

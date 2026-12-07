@@ -55,7 +55,7 @@ const CourseOffer = ({ course, price, cta }) => {
         <div className="relative h-full flex flex-col overflow-hidden rounded-3xl p-6 bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-500/10 transition duration-300">
             <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-blue-500/15 to-violet-500/15 blur-2xl" />
             <div className="relative flex items-center gap-3">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-50 dark:bg-gray-800 ring-1 ring-gray-200/70 dark:ring-gray-700"><CourseLogo course={course} className="h-8 w-8" /></span>
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gray-50 dark:bg-gray-800 ring-1 ring-gray-200/70 dark:ring-gray-700"><CourseLogo course={course} className="h-8 w-8" fill /></span>
                 <div className="min-w-0">
                     <h3 className="font-bold text-gray-900 dark:text-white">{t(course.courseName)}</h3>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{t("{{n}} lessons", { n: course.lessons })}</p>

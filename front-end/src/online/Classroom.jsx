@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, GraduationCap, Loader2, Lock, PlayCircle, Search, Trophy } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -13,13 +14,14 @@ const Classroom = () => {
     const t = useT();
     const { OnlineRequest } = useApi();
     const [list, setList] = useState(null);
+    const live = useLiveRound();
 
     useEffect(() => {
         let cancelled = false;
-        OnlineRequest("/classroom", { method: "GET" }).then((res) => !cancelled && setList(res.data || []));
+        OnlineRequest("/classroom", { method: "GET" }).then((res) => !cancelled && setList((old) => res.data || old || []));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [live]);
 
     return (
         <Page>

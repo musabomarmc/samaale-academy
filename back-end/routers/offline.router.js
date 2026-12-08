@@ -11,6 +11,7 @@ import { loadSelfPacedCourses } from "../utils/selfPacedCourses.js";
 import { allow } from "../utils/rbac.js";
 import { courseImageUpload, lessonUpload, signupUpload } from "../config/upload.js";
 import { upload_course_image } from "../controllers/online.controller.js";
+import { changesQueue } from "../utils/liveUpdates.js";
 
 // Mounted at /api/offline — the self-paced courses: the catalog of created courses, their management and the report
 const router = Router();
@@ -49,8 +50,8 @@ router.delete("/manage/categories/:id", adminsFor("courses"), delete_category);
 router.get("/manage/courses/:id/learners", adminsFor("courses"), course_learners);
 router.get("/manage/courses/:id", staff, manage_course);
 router.put("/manage/courses/:id", staff, allow("teacherOffline.createCourses"), update_course);
-router.post("/manage/courses/:id/submit", staff, allow("teacherOffline.createCourses"), submit_course);
-router.delete("/manage/courses/:id", staff, requireRecentAuth, audited("course.offline_delete", (req) => ({ confirmedLearners: req.body?.confirmLearners === true }), { userTarget: false }), delete_course);
+router.post("/manage/courses/:id/submit", changesQueue, staff, allow("teacherOffline.createCourses"), submit_course);
+router.delete("/manage/courses/:id", changesQueue, staff, requireRecentAuth, audited("course.offline_delete", (req) => ({ confirmedLearners: req.body?.confirmLearners === true }), { userTarget: false }), delete_course);
 
 // Admins
 router.get("/teachers", adminsFor("teachers"), list_offline_teachers);
@@ -59,8 +60,8 @@ router.post("/teachers/:id/photo", adminsFor("teachers"), signupUpload, offline_
 router.patch("/teachers/:id", adminsFor("teachers"), update_offline_teacher);
 router.patch("/teachers/:id/status", adminsFor("teachers"), requireRecentAuth, audited("admin.user_status"), set_offline_teacher_status);
 router.post("/students", adminsFor("students"), audited("admin.student_create"), create_offline_student);
-router.patch("/manage/courses/:id/review", adminsFor("courses"), review_course);
-router.patch("/manage/courses/:id/publish", adminsFor("courses"), publish_course);
+router.patch("/manage/courses/:id/review", changesQueue, adminsFor("courses"), review_course);
+router.patch("/manage/courses/:id/publish", changesQueue, adminsFor("courses"), publish_course);
 
 
 export default router;

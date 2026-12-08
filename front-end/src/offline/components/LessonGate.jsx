@@ -150,11 +150,19 @@ const PlanGate = ({ reason, usage, onRetry, courseId, trialAvailable }) => {
 const LessonGate = ({ courseId, lessonId, children, onAllowed }) => {
     const t = useT();
     const { user } = useApi();
-    const { checkAccess, refresh } = useSubscription();
+    const { checkAccess, refresh, summary } = useSubscription();
     const [result, setResult] = useState({ key: null });
     const [attempt, setAttempt] = useState(0);
     const staff = ["teacher", "admin"].includes(user?.role);
     const key = `${courseId}/${lessonId}/${attempt}`;
+
+    // The lesson is locked and the learner's plan or courses changed (an admin confirmed the payment): check again
+    const owns = summary ? `${summary.accessUntil || ""}|${summary.ownedCourses?.join() || ""}` : null;
+    const [lastOwns, setLastOwns] = useState(owns);
+    if (owns !== null && owns !== lastOwns) {
+        setLastOwns(owns);
+        if (lastOwns !== null && result.key === key && result.success && !result.allowed) setAttempt(attempt + 1);
+    }
 
     useEffect(() => {
         if (!courseId || !lessonId) {

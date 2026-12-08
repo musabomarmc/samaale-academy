@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, ChevronDown, ClipboardList, Download, FileText, Loader2, Search, X } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -92,6 +93,7 @@ const Applications = () => {
     const [courses, setCourses] = useState([]);
     const [message, setMessage] = useState("");
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
     const filters = { status: params.get("status") || "", course: params.get("course") || "", from: params.get("from") || "", to: params.get("to") || "", q: params.get("q") || "" };
     const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
 
@@ -105,14 +107,14 @@ const Applications = () => {
     useEffect(() => {
         let cancelled = false;
         const timer = setTimeout(() => {
-            OnlineRequest(`/applications${query ? `?${query}` : ""}`, { method: "GET" }).then((res) => !cancelled && setResult(res));
+            OnlineRequest(`/applications${query ? `?${query}` : ""}`, { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || !old ? res : old)));
         }, filters.q ? 300 : 0);
         return () => {
             cancelled = true;
             clearTimeout(timer);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query, round]);
+    }, [query, round, live]);
 
     const setFilter = (key, value) => {
         const next = new URLSearchParams(params);

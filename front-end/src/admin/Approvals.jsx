@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, X, FileText, KeyRound, Loader2, RefreshCw, Copy } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { useT, tr, formatDate } from "../i18n/online.js";
 
@@ -122,11 +123,12 @@ const Approvals = () => {
     const [pending, setPending] = useState(null);
     const [message, setMessage] = useState(null);
     const [invite, setInvite] = useState(null);
+    const live = useLiveRound();
 
     const fetchPending = () => AdminRequest("/pending", { method: "GET" }).then((res) => {
         if (res.success) setPending(res.data);
         else {
-            setPending([]);
+            setPending((old) => old || []);
             setMessage({ type: "error", text: res.message });
         }
     });
@@ -137,7 +139,7 @@ const Approvals = () => {
     };
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => { fetchPending(); }, []);
+    useEffect(() => { fetchPending(); }, [live]);
 
     const review = async (id, decision, note) => {
         const res = await AdminRequest(`/users/${id}/review`, { method: "PATCH", body: { decision, note } });

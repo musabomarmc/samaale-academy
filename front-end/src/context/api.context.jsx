@@ -3,6 +3,7 @@ import { reportSessionEnd, onSessionEnd, NOTICE_KEY } from "../utils/sessionEven
 import { languageHeaders, localizeResponse, tr } from "../i18n/online.js";
 import { confirmIdentity } from "../components/PasswordPrompt.jsx";
 import { clearOfflineUserData } from "../utils/pwa.js";
+import { startLiveUpdates, useLiveRound } from "../utils/liveUpdates.js";
 
 const apiContext = createContext();
 
@@ -115,6 +116,9 @@ export const ApiProvider = ({ children }) => {
 
     const ResendTwoFactor = (twoFactorToken) => request("/api/auth/two-factor/resend", { body: { twoFactorToken } });
 
+    // Waiting for an admin to approve the account (the token comes from sign-up or sign-in) → { approval }
+    const ApprovalStatus = (token) => request("/api/auth/approval-status", { body: { token } });
+
     // Devices signed in to this account
     const ListSessions = () => request("/api/auth/sessions", { method: "GET" });
     const RemoveSession = (id) => request(`/api/auth/sessions/${id}`, { method: "DELETE" });
@@ -191,6 +195,21 @@ export const ApiProvider = ({ children }) => {
         };
     }, [userId]);
 
+    // Open pages update by themselves (approvals, new requests): see utils/liveUpdates.js
+    useEffect(() => (userId ? startLiveUpdates(() => request("/api/updates", { method: "GET" })) : undefined), [userId]);
+
+    // Something changed for this person: their role, access or status may have too
+    const live = useLiveRound(false);
+    useEffect(() => {
+        if (!live || !userId) return;
+        let cancelled = false;
+        request("/api/auth/me", { method: "GET" }).then((res) => {
+            if (!cancelled && res.success && JSON.stringify(res.data) !== JSON.stringify(user)) replaceUser(res.data);
+        });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [live, userId]);
+
     const withLoading = async (promise) => {
         setLoading(true);
         try {
@@ -251,6 +270,7 @@ export const ApiProvider = ({ children }) => {
         SendLoginOtp,
         VerifyTwoFactor,
         ResendTwoFactor,
+        ApprovalStatus,
         ListSessions,
         RemoveSession,
         RemoveOtherSessions,

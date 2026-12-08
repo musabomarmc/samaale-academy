@@ -4,6 +4,7 @@ import {
     ArrowLeft, Award, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, ClipboardCheck, Clock, ExternalLink, FileText, ListChecks, Loader2,
     Lock, PlayCircle, Radio, RotateCcw, Send, Star, Wallet, X
 } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -178,6 +179,9 @@ const ClassroomCourse = () => {
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
     const [locked, setLocked] = useState(null);
+    // Only a closed classroom reloads by itself (an open lesson is never disturbed)
+    const round = useLiveRound(Boolean(locked || error));
+    const live = locked || error ? round : 0;
     const [tab, setTab] = useState("overview");
     const [message, setMessage] = useState(null);
     const opened = useRef(new Set());
@@ -187,13 +191,16 @@ const ClassroomCourse = () => {
         let cancelled = false;
         OnlineRequest(`/classroom/${courseId}`, { method: "GET" }).then((res) => {
             if (cancelled) return;
-            if (res.success) setData(res.data);
-            else if (res.code === "FEE_DUE") setLocked({ ...res.data, message: res.message });
+            if (res.success) {
+                setData(res.data);
+                setLocked(null);
+                setError("");
+            } else if (res.code === "FEE_DUE") setLocked({ ...res.data, message: res.message });
             else setError(res.message);
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [courseId]);
+    }, [courseId, live]);
 
     const lessons = data?.lessons || [];
     const current = lessons.find((l) => l._id === params.get("lesson")) || lessons.find((l) => !l.progress?.completedAt) || lessons[0];

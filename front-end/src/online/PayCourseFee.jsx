@@ -4,6 +4,7 @@ import {
     AlertTriangle, ArrowLeft, Check, CheckCircle2, Clock, Copy, CreditCard, Loader2, Lock, MessageSquareText, MonitorPlay, Smartphone, Undo2
 } from "lucide-react";
 import { BsWhatsapp } from "react-icons/bs";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { Page } from "../components/DashboardKit.jsx";
 import { FEE_METHODS, FormField, ScheduleLine, inputClass, monthLabel } from "./onlineKit.jsx";
@@ -44,22 +45,26 @@ const PayCourseFee = () => {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const live = useLiveRound();
 
     useEffect(() => {
         let cancelled = false;
         OnlineRequest(`/fees/${applicationId}`, { method: "GET" }).then((res) => {
             if (cancelled) return;
             if (res.success) {
+                // the admin decided: "Payment submitted" no longer applies
+                if (data && res.data.fee?.status !== data.fee?.status) setNotice("");
                 setData(res.data);
+                setLoadError("");
                 // Most students pay the full amount just before filling this in: start from that (a pasted SMS overwrites it)
                 const due = res.data.fee?.remaining ?? res.data.fee?.amount;
                 setForm((f) => ({ ...f, phone: f.phone || res.data.phone || user?.phone || "", amount: f.amount || (due > 0 ? String(due) : ""), date: f.date || somaliToday(), time: f.time || somaliNow() }));
             }
-            else setLoadError(res.message);
+            else if (!data) setLoadError(res.message);
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [applicationId]);
+    }, [applicationId, live]);
 
     if (loadError) return <Page><p className="text-gray-600 dark:text-gray-400">{loadError} <Link to="/online/my-applications" className="text-blue-600 underline">{t("My applications")}</Link></p></Page>;
     if (!data) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, GraduationCap, Presentation, ShieldCheck, UserPlus, Clock, Loader2, ArrowRight, BarChart3, History, Wallet, Crown, PlusCircle, Upload, Award, Film } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { courses } from "../offline/courses.js";
 import Avatar from "../components/Avatar.jsx";
@@ -18,14 +19,15 @@ const AdminDashboard = () => {
     const [stats, setStats] = useState(null);
     const [logs, setLogs] = useState(null);
     const [error, setError] = useState("");
+    const live = useLiveRound();
     const [offline, setOffline] = useState(null);     // the self-paced courses report (Offline → Report)
 
     useEffect(() => {
-        AdminRequest("/stats", { method: "GET" }).then((res) => (res.success ? setStats(res.data) : setError(res.message)));
+        AdminRequest("/stats", { method: "GET" }).then((res) => (res.success ? setStats(res.data) : !stats && setError(res.message)));
         OfflineRequest("/manage/report", { method: "GET" }).then((res) => res.success && setOffline(res.data));
         if (isSuperAdmin) AdminRequest("/login-logs", { method: "GET" }).then((res) => res.success && setLogs(res.data.slice(0, 8)));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [live]);
 
     const roleCount = (role) => stats?.roles?.[role]?.total || 0;
     const maxLearners = Math.max(1, ...(stats?.courses || []).map((c) => c.learners));

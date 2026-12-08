@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, CalendarCheck, ClipboardList, Loader2, Plus, UserCheck, Users, Wallet, BadgeDollarSign, GraduationCap, Receipt, PlaySquare, HandCoins, ShieldCheck, Film, Radio } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, StatCard, EmptyState } from "../components/DashboardKit.jsx";
@@ -26,14 +27,15 @@ const OnlineDashboard = () => {
     const t = useT();
     const { user, OnlineRequest } = useApi();
     const [data, setData] = useState(null);
+    const live = useLiveRound();
     const isAdmin = user?.role === "admin";
 
     useEffect(() => {
         let cancelled = false;
-        OnlineRequest("/dashboard", { method: "GET" }).then((res) => !cancelled && setData(res.data || {}));
+        OnlineRequest("/dashboard", { method: "GET" }).then((res) => !cancelled && setData((old) => res.data || old || {}));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [live]);
 
     if (!data) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
 

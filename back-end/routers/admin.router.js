@@ -11,6 +11,7 @@ import { security_overview, security_events, revoke_user_sessions, user_sessions
 import { verifyToken, requireAdmin, requireSuperAdmin, requireArea, requireRecentAuth } from "../middleware/auth.middleware.js";
 import { loadRbac } from "../utils/rbac.js";
 import { audited } from "../utils/audit.js";
+import { changesQueue } from "../utils/liveUpdates.js";
 const router = Router();
 
 // Risky actions: the password typed in the last few minutes (requireRecentAuth), and a security log entry with the
@@ -36,12 +37,12 @@ router.use("/discounts", requireArea("discounts"));
 router.use("/messages", requireArea("inbox"));
 
 router.get("/pending", requireArea("approvals"), list_pending);
-router.patch("/users/:id/review", requireArea("approvals"), audited("admin.user_review", pick("decision", "status")), review_user);
+router.patch("/users/:id/review", changesQueue, requireArea("approvals"), audited("admin.user_review", pick("decision", "status")), review_user);
 router.get("/documents/:filename", requireArea("approvals"), audited("admin.view_document", (req) => ({ file: String(req.params.filename).slice(0, 60) })), get_document);
 router.get("/stats", requireArea("dashboard"), get_stats);
 router.get("/users", requireArea("users"), list_users);
-router.patch("/users/:id/status", requireArea("users"), sensitive("admin.user_status", pick("status")), set_user_status);
-router.patch("/users/:id/role", requireArea("users"), sensitive("admin.user_role", pick("role", "program", "accessLevel")), set_user_role);
+router.patch("/users/:id/status", changesQueue, requireArea("users"), sensitive("admin.user_status", pick("status")), set_user_status);
+router.patch("/users/:id/role", changesQueue, requireArea("users"), sensitive("admin.user_role", pick("role", "program", "accessLevel")), set_user_role);
 router.patch("/users/:id/access-level", requireArea("admins"), requireSuperAdmin, sensitive("admin.access_level", pick("accessLevel")), set_access_level);
 router.get("/users/:id/sessions", requireArea("users"), user_sessions);
 router.post("/users/:id/sessions/revoke", requireArea("users"), sensitive("admin.user_sessions_revoked"), revoke_user_sessions);
@@ -54,8 +55,8 @@ router.put("/contact-page", requireArea("settings"), audited("admin.contact_page
 router.get("/messages", list_messages);
 router.patch("/messages/:id", mark_message);
 router.get("/payments", list_payments);
-router.patch("/payments/:id", audited("admin.payment_review", pick("decision", "status"), { userTarget: false }), review_payment);
-router.patch("/payments/:id/refund", requireArea("refunds"), sensitive("admin.payment_refund", undefined, { userTarget: false }), refund_payment);
+router.patch("/payments/:id", changesQueue, audited("admin.payment_review", pick("decision", "status"), { userTarget: false }), review_payment);
+router.patch("/payments/:id/refund", changesQueue, requireArea("refunds"), sensitive("admin.payment_refund", undefined, { userTarget: false }), refund_payment);
 
 router.get("/discounts", list_discounts);
 router.post("/discounts", audited("admin.discount_create"), create_discount);

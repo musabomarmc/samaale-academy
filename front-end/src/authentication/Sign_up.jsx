@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { AccentProvider, ACCENTS, Alert } from "../components/FormKit.jsx";
+import { useApproval } from "./useApproval.js";
 import AuthLayout, { Highlights } from "./components/AuthLayout.jsx";
 import StudentSignUp from "./signup/StudentSignUp.jsx";
 import AdminSignUp from "./signup/AdminSignUp.jsx";
@@ -75,7 +76,10 @@ const Sign_up = () => {
     const { Form, title, subtitle, panel } = ROLES[role];
     const accent = ACCENTS[role];
     // The request helper puts the HTTP code in res.status, so read the account status from res.data
-    const pending = result && result.data?.status !== "active";
+    // …and for a staff request, the admin's decision as soon as it is made
+    const approval = useApproval(result?.approvalToken);
+    const pending = result && result.data?.status !== "active" && approval !== "active";
+    const rejected = approval === "rejected";
 
     return (
         <AccentProvider role={role}>
@@ -86,9 +90,9 @@ const Sign_up = () => {
                             ? <Clock className="h-14 w-14 text-amber-500 mx-auto" />
                             : <CheckCircle2 className="h-14 w-14 text-emerald-500 mx-auto" />}
                         <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900">
-                            {pending ? t("Request received") : t("Your account is ready")}
+                            {rejected ? t("Request not approved") : pending ? t("Request received") : t("Your account is ready")}
                         </h1>
-                        <p className="mt-3 text-gray-600 leading-relaxed">{result.message}</p>
+                        <p className="mt-3 text-gray-600 leading-relaxed">{rejected ? t("Your application was not approved. Please contact the administration.") : approval === "active" ? t("Your account has been approved. You can now sign in.") : result.message}</p>
                         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                             {pending ? (
                                 <Link to="/" className={`inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white font-semibold ${accent.button}`}>{t("Back to the home page")}</Link>

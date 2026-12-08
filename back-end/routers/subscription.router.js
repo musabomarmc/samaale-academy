@@ -11,6 +11,7 @@ import { my_recommendations } from "../controllers/recommendations.controller.js
 import { check_discount } from "../controllers/billingAdmin.controller.js";
 import { rateLimit, byAddress } from "../middleware/security.js";
 import { verifyToken } from "../middleware/auth.middleware.js";
+import { changesQueue } from "../utils/liveUpdates.js";
 
 // Mounted at /api (all routes need a signed-in user)
 const router = Router();
@@ -29,18 +30,18 @@ const buyers = async (req, res, next) => {
 
 router.post("/subscription/trial", verifyToken, start_trial);
 router.post("/subscription/trial/course", verifyToken, add_trial_course);
-router.post("/subscription/request", verifyToken, buyers, request_plan);
-router.delete("/subscription/request/:id", verifyToken, cancel_request);
+router.post("/subscription/request", changesQueue, verifyToken, buyers, request_plan);
+router.delete("/subscription/request/:id", changesQueue, verifyToken, cancel_request);
 router.post("/subscription/card", verifyToken, buyers, start_card_payment);
-router.post("/subscription/card/verify", verifyToken, verify_card_payment);
+router.post("/subscription/card/verify", changesQueue, verifyToken, verify_card_payment);
 router.post("/subscription/access", verifyToken, check_access);
 
 // Single self-paced courses, bought for life
-router.post("/purchases/request", verifyToken, buyers, request_purchase);
+router.post("/purchases/request", changesQueue, verifyToken, buyers, request_purchase);
 router.post("/purchases/free", verifyToken, buyers, claim_free_course);
-router.delete("/purchases/:id", verifyToken, cancel_purchase);
+router.delete("/purchases/:id", changesQueue, verifyToken, cancel_purchase);
 router.post("/purchases/card", verifyToken, buyers, start_purchase_card);
-router.post("/purchases/card/verify", verifyToken, verify_purchase_card);
+router.post("/purchases/card/verify", changesQueue, verifyToken, verify_purchase_card);
 
 router.get("/recommendations", verifyToken, my_recommendations);
 // Discount code preview at checkout (limited, so codes cannot be guessed by trying many)

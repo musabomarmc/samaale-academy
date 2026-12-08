@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bell, BellOff, CheckCheck } from "lucide-react";
 import { useApi } from "../context/api.context.jsx";
 import { NotificationIcon, timeAgo } from "./notificationKit.jsx";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useT, quiet } from "../i18n/online.js";
 import DeviceNotifications from "./DeviceNotifications.jsx";
 
@@ -19,6 +20,7 @@ const NotificationBell = () => {
     const [unread, setUnread] = useState(0);
     const [now, setNow] = useState(() => Date.now());
     const ref = useRef(null);
+    const live = useLiveRound(false);
 
     const load = useCallback(async () => {
         const res = await OnlineRequest("/notifications?limit=8", { method: "GET" });
@@ -42,7 +44,7 @@ const NotificationBell = () => {
             clearInterval(timer);
             document.removeEventListener("visibilitychange", run);
         };
-    }, [load, pathname]);
+    }, [load, pathname, live]);
 
     useEffect(() => {
         if (!open) return;

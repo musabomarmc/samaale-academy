@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
     ArrowRight, CalendarCheck, Check, CheckCircle2, Clock, Clock3, FileCheck2, GraduationCap, Hourglass, Loader2, MonitorPlay, Repeat, Search, Wallet, XCircle
 } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { Badge, FEE_STATUS, STATUS, dateLabel, durationLabel, monthLabel, rateTone } from "./onlineKit.jsx";
@@ -108,14 +109,15 @@ const MyApplications = () => {
     const [attendance, setAttendance] = useState({});
     const [message, setMessage] = useState("");
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
 
     useEffect(() => {
         let cancelled = false;
-        OnlineRequest("/my-applications", { method: "GET" }).then((res) => !cancelled && setList(res.data || []));
-        OnlineRequest("/my-attendance", { method: "GET" }).then((res) => !cancelled && setAttendance(res.data?.byCourse || {}));
+        OnlineRequest("/my-applications", { method: "GET" }).then((res) => !cancelled && setList((old) => res.data || old || []));
+        OnlineRequest("/my-attendance", { method: "GET" }).then((res) => !cancelled && setAttendance((old) => res.data?.byCourse || old));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [round]);
+    }, [round, live]);
 
     const withdraw = async (app) => {
         if (!await confirmDialog(t("Withdraw your application for {{title}}?", { title: app.course?.title }))) return;

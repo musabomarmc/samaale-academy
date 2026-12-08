@@ -7,6 +7,7 @@ import { takeSignOutNotice } from "../utils/sessionEvents.js";
 import {
     AccentProvider, ACCENTS, Alert, TextField, PasswordField, OtpField, PrimaryButton, ResendButton, useCountdown
 } from "../components/FormKit.jsx";
+import { useApproval } from "./useApproval.js";
 import AuthLayout, { Highlights } from "./components/AuthLayout.jsx";
 import { useT, tr } from "../i18n/online.js";
 
@@ -48,6 +49,10 @@ const Sign_in = () => {
         const text = takeSignOutNotice();
         return text ? { type: "warning", text } : null;
     }); // { type, text }
+    // "Your account is waiting for approval" changes by itself when an admin decides
+    const approval = useApproval(notice?.approvalToken);
+    const decided = { active: { type: "success", text: "Your account has been approved. You can now sign in." }, rejected: { type: "error", text: "Your application was not approved. Please contact the administration." } }[approval];
+    const shown = decided || notice;
     const [isLoading, setIsLoading] = useState(false);
     const [sending, setSending] = useState(false);
     const [cooldown, startCooldown] = useCountdown();
@@ -82,7 +87,7 @@ const Sign_in = () => {
     const finish = (res) => {
         // Back to the page that asked for sign-in, otherwise to the account's dashboard
         if (res.success) return navigate(location.state?.from || dashboardPath(res.data), { replace: true });
-        if (NOTICE_CODES.includes(res.code)) setNotice({ type: "warning", text: res.message });
+        if (NOTICE_CODES.includes(res.code)) setNotice({ type: "warning", text: res.message, approvalToken: res.approvalToken });
         else setError(res.message || t("Something went wrong. Please try again."));
     };
 
@@ -135,7 +140,7 @@ const Sign_in = () => {
     const messages = (
         <>
             {error && <Alert onClose={() => setError("")}>{error}</Alert>}
-            {notice && <Alert type={notice.type} onClose={() => setNotice(null)}>{t(notice.text)}</Alert>}
+            {shown && <Alert type={shown.type} onClose={() => setNotice(null)}>{t(shown.text)}</Alert>}
         </>
     );
 

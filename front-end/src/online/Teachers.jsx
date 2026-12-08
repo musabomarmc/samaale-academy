@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CalendarCheck, Clapperboard, GraduationCap, Loader2, Presentation, Search, Star, UserPlus, Users, Wallet } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -26,6 +27,7 @@ const Teachers = () => {
     const { OnlineRequest } = useApi();
     const navigate = useNavigate();
     const [result, setResult] = useState(null);
+    const live = useLiveRound();
     const [q, setQ] = useState("");
     const [status, setStatus] = useState("");
     const [adding, setAdding] = useState(null);
@@ -35,13 +37,13 @@ const Teachers = () => {
 
     useEffect(() => {
         let cancelled = false;
-        const timer = setTimeout(() => OnlineRequest(`/teachers${query ? `?${query}` : ""}`, { method: "GET" }).then((res) => !cancelled && setResult(res)), q ? 300 : 0);
+        const timer = setTimeout(() => OnlineRequest(`/teachers${query ? `?${query}` : ""}`, { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || !old ? res : old))), q ? 300 : 0);
         return () => {
             cancelled = true;
             clearTimeout(timer);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query]);
+    }, [query, live]);
 
     const closeAdd = useCallback(() => setAdding(null), []);
     const openAdd = async () => {

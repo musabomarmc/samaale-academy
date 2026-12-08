@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, X, Loader2, Receipt, Wallet } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { displayName } from "../utils/roles.js";
@@ -90,15 +91,16 @@ const AdminPayments = () => {
     const t = useT();
     const { AdminRequest } = useApi();
     const [tab, setTab] = useState("pending");
+    const live = useLiveRound();
     const [result, setResult] = useState(null);
     const [message, setMessage] = useState(null);
 
     useEffect(() => {
         let cancelled = false;
-        AdminRequest(`/payments?status=${tab}`, { method: "GET" }).then((res) => !cancelled && setResult({ tab, ...res }));
+        AdminRequest(`/payments?status=${tab}`, { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || old?.tab !== tab ? { tab, ...res } : old)));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tab]);
+    }, [tab, live]);
 
     const review = async (id, decision, note, amountReceived) => {
         const res = await AdminRequest(`/payments/${id}`, { method: "PATCH", body: { decision, note, ...(amountReceived && { amountReceived }) } });

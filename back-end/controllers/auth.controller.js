@@ -367,6 +367,7 @@ export const sign_up = async (req, res) => {
             success: true,
             message: SIGNUP_MESSAGES[role],
             status: savedUser.status,
+            ...(savedUser.status === "pending" && { approvalToken: approvalToken(savedUser) }),
             data: publicUser(savedUser)
         });
 
@@ -428,6 +429,26 @@ export const send_login_otp = async (req, res) => {
         return res.json(sent);
     } catch (error) {
         return otpFailure(res, error);
+    }
+};
+
+// Someone waiting for approval cannot sign in yet, so their page gets a token that can only ask "am I approved?"
+const approvalToken = (user) => jwt.sign({ id: user._id.toString(), purpose: "approval" }, process.env.JWT_SECRET, { expiresIn: "7d", algorithm: "HS256" });
+
+// POST /api/auth/approval-status  { token } → { approval: "pending" | "active" | "rejected" }
+export const approval_status = async (req, res) => {
+    let payload;
+    try {
+        payload = jwt.verify(req.body.token || "", process.env.JWT_SECRET, JWT_OPTIONS);
+        if (payload.purpose !== "approval") throw new Error("Wrong token");
+    } catch {
+        return res.status(400).json({ success: false, message: "Invalid or expired code" });
+    }
+    try {
+        const user = await userTable.findById(payload.id, "status").lean();
+        return res.json({ success: true, approval: ["pending", "active"].includes(user?.status) ? user.status : "rejected" });
+    } catch (error) {
+        return serverError(res, error);
     }
 };
 
@@ -511,7 +532,7 @@ export const sign_in = async (req, res) => {
 
         // Only shown after the right password: the account's own state (pending, suspended…)
         const block = accountBlock(user);
-        if (block) return fail(block.status, block.message, block.code.toLowerCase(), { code: block.code });
+        if (block) return fail(block.status, block.message, block.code.toLowerCase(), { code: block.code, ...(user.status === "pending" && { approvalToken: approvalToken(user) }) });
 
         if (twoFactorOn(user)) {
             await issueOtp(user.email, "two_factor").catch((error) => {

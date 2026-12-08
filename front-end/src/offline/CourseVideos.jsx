@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Clock, Film, Loader2, PlayCircle, ShieldCheck, Trash2, Upload, XCircle } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -121,6 +122,7 @@ const CourseVideos = () => {
     const [videos, setVideos] = useState(null);         // { course, data }
     const [queue, setQueue] = useState([]);             // admins: every video waiting for approval
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
     const [message, setMessage] = useState(null);
     const [watching, setWatching] = useState(null);     // { src, title }
 
@@ -146,11 +148,11 @@ const CourseVideos = () => {
 
     useEffect(() => {
         let cancelled = false;
-        if (course) CourseVideosRequest(`/manage?course=${course}`, { method: "GET" }).then((res) => !cancelled && setVideos({ course, data: res.data || [] }));
-        if (admin) CourseVideosRequest("/manage?status=pending", { method: "GET" }).then((res) => !cancelled && setQueue(res.data || []));
+        if (course) CourseVideosRequest(`/manage?course=${course}`, { method: "GET" }).then((res) => !cancelled && setVideos((old) => (res.data || old?.course !== course ? { course, data: res.data || [] } : old)));
+        if (admin) CourseVideosRequest("/manage?status=pending", { method: "GET" }).then((res) => !cancelled && setQueue((old) => res.data || old));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [course, round, admin]);
+    }, [course, round, admin, live]);
 
     const refresh = () => setRound((n) => n + 1);
     const done = (res) => {

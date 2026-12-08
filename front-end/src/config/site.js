@@ -14,5 +14,12 @@ export const SITE = {
     }
 };
 
-export const whatsappLink = (message = "Hello Samaale Academy! I would like to ask about your courses.") =>
-    `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(message)}`;
+export const whatsappLink = (
+    message = `Asc Samaale Academy! 👋❤️
+
+Waxaan ahay arday aad u xiiseynaya waxbarashada iyo horumarinta aqoontayda. Waxaan jeclaan lahaa inaan ka mid noqdo ardayda wax ka barata Samaale Academy.
+
+Fadlan waxaan idinka codsanayaa inaad ila wadaagtaan macluumaad ku saabsan koorsooyinka aad bixisaan, sida loo isdiiwaangeliyo iyo fursadaha waxbarasho ee jira.
+
+Aad baad u mahadsan tihiin. Waxaan rajeynayaa inaan dhawaan ka mid noqdo qoyskiinna waxbarasho. 🎓❤️`
+) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(message)}`;

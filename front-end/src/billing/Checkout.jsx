@@ -57,6 +57,7 @@ const Checkout = () => {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [done, setDone] = useState(null);
+    const [watched, setWatched] = useState(null);      // the payment this page is waiting for
 
     if (["teacher", "admin"].includes(user?.role)) return <Navigate to="/pricing" replace />;
     if (!plans.length || !summary) {
@@ -80,6 +81,9 @@ const Checkout = () => {
     const pending = course
         ? summary.purchases?.find((p) => p.course === course.id && p.status === "pending")
         : summary.pending?.[0];
+    if (pending && pending._id !== watched) setWatched(pending._id);
+    // The admin's decision on that payment, shown as soon as it is made
+    const decided = !pending && watched ? [...(summary.history || []), ...(summary.purchases || [])].find((p) => p._id === watched) : null;
     const accessUntil = !course && summary.accessUntil && new Date(summary.accessUntil) > new Date() ? summary.accessUntil : null;
 
     // What the pasted SMS says, and anything in it that does not look right
@@ -158,7 +162,14 @@ const Checkout = () => {
                     </aside>
 
                     <section className="lg:col-span-3 rounded-2xl p-6 sm:p-8 bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800">
-                        {done ? (
+                        {decided?.status === "active" ? (
+                            <div className="text-center py-6">
+                                <CheckCircle2 className="h-14 w-14 mx-auto text-emerald-500" />
+                                <h2 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">{t("Payment confirmed")}</h2>
+                                <p className="mt-2 text-gray-600 dark:text-gray-400">{t("Your {{plan}} is active. You can start learning now.", { plan: t(decided.planName) })}</p>
+                                <Link to="/courses" className="inline-block mt-6 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">{t("Browse the courses")}</Link>
+                            </div>
+                        ) : done && !decided ? (
                             <div className="text-center py-6">
                                 <CheckCircle2 className="h-14 w-14 mx-auto text-emerald-500" />
                                 <h2 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">{t("Payment submitted")}</h2>
@@ -179,6 +190,7 @@ const Checkout = () => {
                         ) : (
                             // The shared form fields are styled for the light sign-in pages; give them dark-mode colours here
                             <form onSubmit={submit} noValidate className="space-y-6 dark:[&_label]:text-gray-200 dark:[&_input]:bg-gray-800 dark:[&_input]:text-gray-100 dark:[&_input]:border-gray-700 dark:[&_input:focus]:bg-gray-900 dark:[&_input]:[color-scheme:dark] dark:[&_textarea]:bg-gray-800 dark:[&_textarea]:text-gray-100 dark:[&_textarea]:border-gray-700 dark:[&_textarea:focus]:bg-gray-900">
+                                {decided?.status === "rejected" && <Alert>{decided.review?.note ? t("Your last payment could not be confirmed: {{note}}", { note: decided.review.note }) : t("We could not confirm your payment")}</Alert>}
                                 <div>
                                     <h2 className="font-bold text-gray-900 dark:text-white flex items-center gap-2"><Smartphone className="h-5 w-5 text-blue-600" /> {t("1. Send {{amount}}", { amount: formatPrice(plan.price) })}</h2>
                                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t("Choose the service you'll pay with.")}</p>

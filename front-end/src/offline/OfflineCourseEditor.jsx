@@ -4,6 +4,7 @@ import {
     AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, BookOpen, CheckCircle2, ChevronDown, Clock, Eye, EyeOff, Film, Layers, ListOrdered, Loader2, NotebookPen,
     Link2, Paperclip, Palette, Plus, Save, Send, Settings2, ShieldCheck, Tag, Trash2, Upload, UserRound, X, XCircle
 } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import CourseImageField from "../components/CourseImageField.jsx";
 import { Page } from "../components/DashboardKit.jsx";
@@ -283,6 +284,7 @@ const OfflineCourseEditor = () => {
     const [message, setMessage] = useState(null);
     const [reviewNote, setReviewNote] = useState("");
     const [videoRound, setVideoRound] = useState(0);
+    const live = useLiveRound();
     const [openNotes, setOpenNotes] = useState({});           // lesson key → notes shown
     const [openFiles, setOpenFiles] = useState({});           // lesson key → files shown
     const probed = useRef(new Set());                         // video addresses already measured
@@ -315,10 +317,23 @@ const OfflineCourseEditor = () => {
     useEffect(() => {
         if (!course?.slug) return;
         let cancelled = false;
-        CourseVideosRequest(`/manage?course=${course.slug}`, { method: "GET" }).then((res) => !cancelled && setVideos(res.data || []));
+        CourseVideosRequest(`/manage?course=${course.slug}`, { method: "GET" }).then((res) => !cancelled && setVideos((old) => res.data || old));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [course?.slug, videoRound]);
+    }, [course?.slug, videoRound, live]);
+
+    // Approved or sent back meanwhile: the status and the admin's note change, never what is being typed
+    useEffect(() => {
+        if (!id || !live) return;
+        let cancelled = false;
+        OfflineRequest(`/manage/courses/${id}`, { method: "GET" }).then((res) => {
+            if (cancelled || !res.success) return;
+            setCourse((c) => (c?._id ? { ...c, status: res.data.status, review: res.data.review, canEdit: res.data.canEdit } : c));
+            if (course?.status && course.status !== res.data.status) loadCustomCourses();
+        });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, live]);
 
     // Lessons without a time get it from their approved video (or a direct MP4 / WebM link)
     useEffect(() => {

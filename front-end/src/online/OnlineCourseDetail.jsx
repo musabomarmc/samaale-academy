@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock3, FileUp, GraduationCap, Loader2, PlayCircle, Users, Wallet } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import TechRoadmap from "./components/TechRoadmap.jsx";
@@ -74,6 +75,7 @@ const OnlineCourseDetail = () => {
     const [error, setError] = useState("");
     const [application, setApplication] = useState(undefined); // undefined = still checking
     const [notice, setNotice] = useState("");
+    const live = useLiveRound();
 
     useEffect(() => {
         let cancelled = false;
@@ -91,13 +93,13 @@ const OnlineCourseDetail = () => {
         if (!course || user?.role !== "student") return;
         let cancelled = false;
         OnlineRequest("/my-applications", { method: "GET" }).then((res) => {
-            if (cancelled) return;
+            if (cancelled || (!res.success && application !== undefined)) return;
             const mine = (res.data || []).find((a) => a.course?._id === course._id && a.status !== "withdrawn");
             setApplication(mine || null);
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [course, user]);
+    }, [course, user, live]);
 
     if (error) return <div className="max-w-xl mx-auto px-4 py-14 sm:py-24 text-center text-gray-600 dark:text-gray-400">{error} <Link to="/online/courses" className="text-blue-600 underline">{t("See available courses")}</Link></div>;
     if (!course) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;

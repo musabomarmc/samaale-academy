@@ -24,6 +24,8 @@ import { loadOnlineSettings } from "./utils/onlineSettings.js";
 import { loadSelfPacedCourses } from "./utils/selfPacedCourses.js";
 import { startOnlineJobs } from "./utils/onlineJobs.js";
 import { languageMiddleware } from "./utils/i18n.js";
+import { verifyToken } from "./middleware/auth.middleware.js";
+import { get_updates } from "./utils/liveUpdates.js";
 import { attachLiveServer, closeLiveRooms } from "./live/liveServer.js";
 import { alert } from "./utils/alerts.js";
 import { sitemap, robots } from "./controllers/seo.controller.js";
@@ -57,6 +59,7 @@ app.get("/api/health", (req, res) => {
     res.status(database ? 200 : 503).json({ success: database, status: database ? "ok" : "database unavailable", uptime: Math.round(process.uptime()) });
 });
 
+app.get("/api/updates", verifyToken, get_updates);
 app.use("/api/auth", authRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/public", publicRouter);

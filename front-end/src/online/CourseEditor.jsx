@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock3, Layers, Loader2, Pencil, Plus, Send, ShieldCheck, XCircle } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { Page, Panel } from "../components/DashboardKit.jsx";
 import TechRoadmap from "./components/TechRoadmap.jsx";
@@ -251,6 +252,7 @@ const CourseEditor = () => {
     const [catalog, setCatalog] = useState(null);
     const [course, setCourse] = useState(id ? null : undefined);
     const [error, setError] = useState("");
+    const live = useLiveRound();
     const templateId = id ? course?.template : params.get("template");
 
     useEffect(() => {
@@ -264,6 +266,17 @@ const CourseEditor = () => {
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id]);
+
+    // Approved or sent back meanwhile: only the status changes, never what is being typed
+    useEffect(() => {
+        if (!id || !live) return;
+        let cancelled = false;
+        OnlineRequest(`/manage/courses/${id}`, { method: "GET" }).then((res) => {
+            if (!cancelled && res.success) setCourse((c) => (c ? { ...c, approval: res.data.approval } : c));
+        });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, live]);
 
     const done = (message) => navigate("/online/manage", { state: { message } });
     if (error) return <Page><p className="text-red-600">{error}</p></Page>;

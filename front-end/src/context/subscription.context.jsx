@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useApi } from "./api.context.jsx";
 import { reportSessionEnd } from "../utils/sessionEvents.js";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { languageHeaders, localizeResponse, tr } from "../i18n/online.js";
 
 const SubscriptionContext = createContext(null);
@@ -29,6 +30,9 @@ export const SubscriptionProvider = ({ children }) => {
     const [summary, setSummary] = useState(null);
     const [loadedFor, setLoadedFor] = useState(null);
     const userId = user?._id;
+    // A payment is being checked: ask often, so the plan or course opens as soon as an admin confirms it
+    const waiting = !!userId && loadedFor === userId && (summary?.pending?.length > 0 || !!summary?.purchases?.some((p) => p.status === "pending"));
+    const live = useLiveRound(waiting);
 
     const [plansFailed, setPlansFailed] = useState(false);
 
@@ -62,7 +66,7 @@ export const SubscriptionProvider = ({ children }) => {
     useEffect(() => {
         if (userId) refresh();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId]);
+    }, [userId, live]);
 
     const loaded = !!userId && loadedFor === userId;
 

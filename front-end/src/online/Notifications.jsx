@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BellOff, CheckCheck, ChevronRight, Loader2, Trash2 } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { NotificationIcon, styleOf, timeAgo } from "../components/notificationKit.jsx";
@@ -19,6 +20,7 @@ const Notifications = () => {
     const { OnlineRequest } = useApi();
     const navigate = useNavigate();
     const [list, setList] = useState(null);
+    const live = useLiveRound();
     const [unread, setUnread] = useState(0);
     const [filter, setFilter] = useState("all");
     const [now, setNow] = useState(() => Date.now());
@@ -27,13 +29,13 @@ const Notifications = () => {
         let cancelled = false;
         OnlineRequest("/notifications?limit=100", { method: "GET" }).then((res) => {
             if (cancelled) return;
-            setList(res.data || []);
-            setUnread(res.unread || 0);
+            setList((old) => res.data || old || []);
+            if (res.success) setUnread(res.unread || 0);
             setNow(Date.now());
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [live]);
 
     const markRead = (n) => {
         if (n.readAt) return;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BadgeDollarSign, Check, Download, Gift, HandCoins, Hourglass, Loader2, Receipt, Search, Wallet, X, BadgePercent, Undo2, UserRound } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, EmptyState, StatCard } from "../components/DashboardKit.jsx";
@@ -209,14 +210,15 @@ const CourseFees = () => {
     const [message, setMessage] = useState(null);
     const [settle, setSettle] = useState(null);
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
     const query = new URLSearchParams({ status: tab, ...(search && { q: search }) }).toString();
 
     useEffect(() => {
         let cancelled = false;
-        OnlineRequest(`/fees?${query}`, { method: "GET" }).then((res) => !cancelled && setResult({ query, ...res }));
+        OnlineRequest(`/fees?${query}`, { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || old?.query !== query ? { query, ...res } : old)));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query, round]);
+    }, [query, round, live]);
 
     const changed = (text) => {
         setMessage({ ok: true, text });

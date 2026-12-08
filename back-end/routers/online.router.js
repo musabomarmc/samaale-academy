@@ -44,6 +44,7 @@ import { signupUpload, lessonUpload, courseImageUpload, videoUpload } from "../c
 import { get_plan, save_plan, tick_topic, skip_day } from "../controllers/coursePlan.controller.js";
 import { list_quizzes, get_quiz, create_quiz, update_quiz, delete_quiz, control_quiz, quiz_results, quiz_live, answer_quiz } from "../controllers/quizzes.controller.js";
 import { list_assignments, get_assignment, create_assignment, update_assignment, delete_assignment, set_assignment_status, assignment_results, my_assignment, start_assignment, save_answers, submit_assignment as hand_in_assignment, classroom_assessments } from "../controllers/assignments.controller.js";
+import { changesQueue } from "../utils/liveUpdates.js";
 
 // Mounted at /api/online — the Online program (courses, applications, course fees, students, attendance, lessons, teachers and salaries)
 const router = Router();
@@ -68,9 +69,9 @@ router.get("/courses", list_courses);
 router.get("/courses/:slug", get_course);
 
 // Students
-router.post("/courses/:id/apply", students, allow("student.applyOnline"), signupUpload, apply);
+router.post("/courses/:id/apply", changesQueue, students, allow("student.applyOnline"), signupUpload, apply);
 router.get("/my-applications", students, my_applications);
-router.delete("/my-applications/:id", students, withdraw_application);
+router.delete("/my-applications/:id", changesQueue, students, withdraw_application);
 router.get("/my-attendance", students, my_attendance);
 router.get("/classroom", students, my_classroom);
 router.get("/classroom/:courseId", students, classroom_course);
@@ -82,16 +83,16 @@ router.post("/classroom/lessons/:id/quiz", students, submit_quiz);
 router.post("/classroom/lessons/:id/submit", students, submit_assignment);
 
 // Course fees: students pay after approval; admins confirm, record cash, waive and export
-router.post("/fees/card/verify", students, verify_fee_card);
+router.post("/fees/card/verify", changesQueue, students, verify_fee_card);
 router.get("/fees/export.csv", adminsFor("fees"), exported("export.fees"), export_fees);
 router.get("/fees", adminsFor("fees"), list_fees);
-router.patch("/fees/:id", adminsFor("fees"), review_fee);
-router.post("/fees/:id/record", adminsFor("fees"), record_fee);
-router.post("/fees/:id/waive", adminsFor("fees"), waive_fee);
-router.post("/fees/:id/refund", adminsFor("refunds"), sensitive("admin.fee_refund", { userTarget: false }), refund_fee);
+router.patch("/fees/:id", changesQueue, adminsFor("fees"), review_fee);
+router.post("/fees/:id/record", changesQueue, adminsFor("fees"), record_fee);
+router.post("/fees/:id/waive", changesQueue, adminsFor("fees"), waive_fee);
+router.post("/fees/:id/refund", changesQueue, adminsFor("refunds"), sensitive("admin.fee_refund", { userTarget: false }), refund_fee);
 router.get("/fees/:id", students, my_fee);
-router.post("/fees/:id/pay", students, submit_fee);
-router.delete("/fees/:id/pay", students, cancel_fee);
+router.post("/fees/:id/pay", changesQueue, students, submit_fee);
+router.delete("/fees/:id/pay", changesQueue, students, cancel_fee);
 router.post("/fees/:id/card", students, start_fee_card);
 
 // Uploaded lesson files (videos and documents) for the course's staff and students
@@ -103,20 +104,20 @@ router.get("/manage/catalog", staff, manage_catalog);
 router.post("/manage/course-image", adminsFor("courses"), courseImageUpload, upload_course_image);
 router.get("/manage/courses", staff, manage_list);
 // Only admins create courses; teachers teach the courses an admin assigns them
-router.post("/manage/courses", adminsFor("courses"), manage_create);
+router.post("/manage/courses", changesQueue, adminsFor("courses"), manage_create);
 router.get("/manage/teachers", adminsFor("courses"), manage_teachers);
 // The course editor is for admins only; teachers use the course list above in Lessons, Students, Attendance and Reports
 router.get("/manage/courses/:id", adminsFor("courses"), manage_get);
-router.put("/manage/courses/:id", adminsFor("courses"), manage_update);
-router.patch("/manage/courses/:id/publish", adminsFor("courses"), manage_publish);
-router.patch("/manage/courses/:id/cancel", adminsFor("courses"), manage_cancel);
-router.patch("/manage/courses/:id/review", adminsFor("courses"), manage_review);
-router.delete("/manage/courses/:id", adminsFor("courses"), sensitive("admin.online_course_delete", { userTarget: false }), manage_delete);
+router.put("/manage/courses/:id", changesQueue, adminsFor("courses"), manage_update);
+router.patch("/manage/courses/:id/publish", changesQueue, adminsFor("courses"), manage_publish);
+router.patch("/manage/courses/:id/cancel", changesQueue, adminsFor("courses"), manage_cancel);
+router.patch("/manage/courses/:id/review", changesQueue, adminsFor("courses"), manage_review);
+router.delete("/manage/courses/:id", changesQueue, adminsFor("courses"), sensitive("admin.online_course_delete", { userTarget: false }), manage_delete);
 
 // Admins: applications
 router.get("/applications", adminsFor("applications"), list_applications);
 router.get("/applications/export.csv", adminsFor("applications"), exported("export.applications"), export_applications);
-router.patch("/applications/:id", adminsFor("applications"), review_application);
+router.patch("/applications/:id", changesQueue, adminsFor("applications"), review_application);
 router.get("/applications/:id/documents/:filename", adminsFor("applications"), application_document);
 
 // Live classes (admins and the course's teachers)

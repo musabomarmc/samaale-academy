@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Award, BadgeDollarSign, BookOpen, Film, GraduationCap, Loader2, PlusCircle, ShieldCheck, Sparkles, Upload, Users } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Page, Panel, StatCard, EmptyState } from "../components/DashboardKit.jsx";
@@ -21,16 +22,17 @@ const OfflineDashboard = () => {
     const t = useT();
     const { user, OfflineRequest } = useApi();
     const [data, setData] = useState(null);
+    const live = useLiveRound();
     const [courses, setCourses] = useState(null);
     const admin = user?.role === "admin";
 
     useEffect(() => {
         let cancelled = false;
-        OfflineRequest("/manage/report", { method: "GET" }).then((res) => !cancelled && setData(res.data || null));
-        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setCourses(res.data || []));
+        OfflineRequest("/manage/report", { method: "GET" }).then((res) => !cancelled && setData((old) => res.data || old));
+        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setCourses((old) => res.data || old || []));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [live]);
 
     if (!data) return <div className="flex justify-center py-32"><Loader2 className="h-8 w-8 animate-spin text-gray-400" /></div>;
     const { totals } = data;

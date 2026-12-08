@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, BookOpen, CalendarCheck, Eye, ExternalLink, Loader2, Pencil, PlaySquare, Plus, Trash2, Users, ClipboardList, Award, ShieldCheck, PlayCircle, UserPlus, Ban, RotateCcw, Globe2, FilePen, UserRoundCheck, TriangleAlert } from "lucide-react";
 import Avatar from "../components/Avatar.jsx";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
 import { APPROVAL, AVAILABILITY, Badge, CATEGORY_TONES, FormField, ScheduleLine, dateLabel, durationLabel, inputClass, priceLabel, teacherNames } from "./onlineKit.jsx";
@@ -104,14 +105,15 @@ const ManageCourses = () => {
     const [tab, setTab] = useState("published");
     const [cancelling, setCancelling] = useState(null);
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
     const isAdmin = user?.role === "admin";
 
     useEffect(() => {
         let cancelled = false;
-        OnlineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setCourses(res.data || []));
+        OnlineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setCourses((old) => res.data || old || []));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [round]);
+    }, [round, live]);
 
     const act = async (promise) => {
         const res = await promise;

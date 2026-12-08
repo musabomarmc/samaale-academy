@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BarChart3, BookOpen, CheckCircle2, Eye, EyeOff, Film, Loader2, Pencil, PlusCircle, ShieldCheck, Trash2, Upload, Users } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import CourseLogo from "../components/CourseLogo.jsx";
 import { Page, EmptyState } from "../components/DashboardKit.jsx";
@@ -49,15 +50,16 @@ const OfflineCourses = () => {
     const [message, setMessage] = useState(null);
     const [busy, setBusy] = useState("");
     const [round, setRound] = useState(0);
+    const live = useLiveRound();
     const [learnersOf, setLearnersOf] = useState(null);
     const admin = user?.role === "admin";
 
     useEffect(() => {
         let cancelled = false;
-        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setResult(res));
+        OfflineRequest("/manage/courses", { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || !old ? res : old)));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [round]);
+    }, [round, live]);
 
     // Publish / unpublish / delete from the card
     const run = async (name, request) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, Loader2, Users, ChevronLeft, ChevronRight, Ban, RotateCcw, UserCog, LogOut } from "lucide-react";
+import { useLiveRound } from "../utils/liveUpdates.js";
 import { useApi } from "../context/api.context.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { displayName, teacherProgram } from "../utils/roles.js";
@@ -35,6 +36,7 @@ const AdminUsers = () => {
     const [params, setParams] = useSearchParams();
     const [search, setSearch] = useState(params.get("q") || "");
     const [result, setResult] = useState(null);
+    const live = useLiveRound();
     const [message, setMessage] = useState(null);
     const [busyId, setBusyId] = useState(null);
     const [changing, setChanging] = useState(null);
@@ -46,10 +48,10 @@ const AdminUsers = () => {
 
     useEffect(() => {
         let cancelled = false;
-        AdminRequest(`/users?${query}`, { method: "GET" }).then((res) => !cancelled && setResult(res));
+        AdminRequest(`/users?${query}`, { method: "GET" }).then((res) => !cancelled && setResult((old) => (res.success || !old ? res : old)));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query]);
+    }, [query, live]);
 
     const update = (changes) => {
         const next = new URLSearchParams(params);

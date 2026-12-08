@@ -63,14 +63,9 @@ const Recommendations = ({ limit = 4, title, className = "", exclude }) => {
                     return (
                         <li key={`${item.kind}-${item.id}`}>
                             <Link to={item.link} className="group flex h-full items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-blue-800">
-                                {item.course?.custom && item.course.courseImage ? (
-                                    // a created course's cover photo fills the square
-                                    <span className="flex h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800">
-                                        <img src={item.course.courseImage} alt="" loading="lazy" className="h-full w-full object-cover" />
-                                    </span>
-                                ) : item.course ? (
-                                    <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${color.panel}`}>
-                                        <CourseLogo course={item.course} className="h-9 w-9" />
+                                {item.course ? (
+                                    <span className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${color.panel}`}>
+                                        <CourseLogo course={item.course} className="h-9 w-9" fill />
                                     </span>
                                 ) : (
                                     <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
